@@ -18,12 +18,15 @@ As you work, please think out loud. Tell me what you’re looking for and what y
 
 1. A friend mentioned the Calvin women’s golf match against Hope College. Find the announcement and tell them what day and time the match starts.
 2. You spot an announcement for the women’s volleyball game against Otterbein and want to read it after lunch. Save it in Knightly and show me how you know it’s saved.
-3. You’d also like to hear live music. Look across campus, including clubs you don’t follow, and find one music event you could attend. Who’s hosting it?
+3. You’d also like to hear live music. Look across campus for a music event hosted by a club you don’t already follow. Who’s hosting it?
+    - Search for that club by name. Before you change anything, how can you tell whether you follow it? Follow the club and describe what changed on the screen.
 4. You’re about to get lunch. How many regular meal swipes do you have left? If you wanted to bring a friend, how many guest passes does your demo account show?
 5. You’re deciding what to eat at Commons. Find today’s menu and tell me one thing you could get for lunch.
 6. You left your physical Knight Card in your room. Show me the digital ID you’d present to the cashier.
 7. Your friend texts, “Where should we meet for the volleyball game?” Bring back the announcement you saved and tell them where the game is being played.
 8. Your friend has the details now. Remove the volleyball announcement from your saved posts. How can you tell it’s gone?
+   - Your friend also asks about the music event you found before lunch. Show me where you’d look to see which clubs you follow. Find that club’s announcement again and read the event title and location aloud to your friend.
+   - You’ve decided you no longer want updates from the music club. Unfollow it and show me how you can tell it worked.
 9. Your friend has never been to Van Noord Arena. Show them where it is on the campus map, make the building label easy to read, and then show the whole campus again.
 10. You heard a thunderstorm is coming. Find the notice. When does the watch end, and when was the notice sent?
 11. A new student asks how they could reach Campus Safety dispatch through Knightly. Point out where they would start. Stop before placing a call.
@@ -31,6 +34,21 @@ As you work, please think out loud. Tell me what you’re looking for and what y
 13. Imagine you’re the new leader of Knights Robotics. Claim the club for your demo account using `9F2L-8P4X-6W`. What on the screen tells you the club is now yours to manage?
 14. Your co-leader wants a follow-up event at the same location as the rover trials. Draft a post titled **Rover Trials Recap** that mentions the location and one thing the team planned to test. Set the event for December 10, 2026, from 1 to 3 p.m.
 15. The club has no photo for the recap. Give it a banner using one of Knightly’s designs, then show what’s ready for your co-leader to review. Leave the post unpublished.
+
+## Optional sequences for a longer pilot
+Allow about five minutes per sequence. Give one prompt at a time. At each decision, let the participant choose where to go. If they go quiet, ask “Which words or symbol are you using to decide? What do you expect to see?” After they act, ask “What changed?”
+
+# After task 8 · Help a roommate choose a coding club
+1. Your roommate is choosing between Abstraction and the ACM Student Chapter. They can attend on Thursdays after 6 p.m. Find Abstraction and read its usual meeting day and time aloud. Would that work for your roommate?
+2. Now check the other club. From where you are, what would you select to find it? Read or describe that choice, then try it. Read ACM’s meeting day and time. Which club fits your roommate’s schedule?
+3. Your roommate has one more question. “Can I go if I don’t own a laptop?” Find an announcement from the club you’d recommend. Read its title and the line you’d quote to your roommate. If it doesn’t answer their question, tell me what you found.
+4. They’d like to check with the club before going. What would you try next? Try it, then read aloud the club’s contact email and the room where your roommate would meet them. Stop once you have those details.
+
+# After task 15 · Correct the recap before anyone sees it
+1. Your co-leader calls while the Rover Trials Recap draft is still open. Read them the event date, start time, and end time exactly as they appear.
+2. Your co-leader says the room booking now starts at 2 p.m. on the same day. What would you select to change that? Tell me what you expect to happen to the end time, then change the start time. What times do you see now?
+3. The room is still booked for two hours. Does the schedule you just read give the team that long? Make any correction you need and show what tells you the booking is right.
+4. A visitor asks where to meet. The full venue name is Engineering Building MakerLab. Read the location exactly as it appears in your draft. Would the visitor see the full name? Make any change you think they need, then read the time and place aloud as if you were inviting them. Leave the post unpublished.
 
 ## Thank You
 
