@@ -5,7 +5,7 @@ require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 require('dotenv').config();
 
-const { getDefaultClient, getScopedClient } = require('./dal/supabase-client');
+const { getScopedClient, getSupabaseConfigError } = require('./dal/supabase-client');
 const studentDal = require('./dal/student-dal');
 const diningDal = require('./dal/dining-dal');
 const clubsDal = require('./dal/clubs-dal');
@@ -27,7 +27,6 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Initialize Supabase Client
-const supabase = getDefaultClient();
 
 // Health Check
 app.get('/health', (req, res) => {
@@ -364,6 +363,10 @@ app.get('/api/posts', async (req, res) => {
     console.log(`[server] GET /api/posts - Returned ${posts.length} posts (category: ${category || 'all'})`);
     res.json(posts);
   } catch (err) {
+    if (err.code === 'SUPABASE_NOT_CONFIGURED') {
+      // A non-success response lets the client use its existing offline feed.
+      return res.status(503).json({ error: 'Posts are temporarily unavailable' });
+    }
     console.error(`[server] GET /api/posts FAILED: ${err.message}`);
     res.status(500).json({ error: err.message });
   }
@@ -464,7 +467,10 @@ app.post('/api/events/sync', async (req, res) => {
 if (require.main === module) {
   const server = app.listen(PORT, async () => {
     console.log(`Knightly server running on port ${PORT}`);
-    if (process.env.SUPABASE_URL) {
+    const configError = getSupabaseConfigError();
+    if (configError) {
+      console.warn(`[server] ${configError}`);
+    } else {
       try {
         console.log('Synchronizing scraped campus events into database...');
         const syncResult = await feedService.syncScrapedEvents({ pages: 3 }, postsDal);

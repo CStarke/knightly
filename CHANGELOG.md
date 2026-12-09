@@ -5,6 +5,19 @@ All notable changes to the Knightly application will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to semantic application versioning defined in `AGENTS.md`.
 
+## [0.10.1] - Unreleased
+
+### Changed
+
+- Feed cards now come exclusively from the posts API or cached API responses. Removed bundled demo/seed posts from feed initialization and failure fallbacks, preserved API posts for offline browsing, and treat successful empty responses as an empty feed. Publishing waits for server confirmation and keeps failed drafts for retry.
+- Update the Expo SDK 58 packages and required Expo plugins to their compatible patch versions.
+
+### Fixed
+
+- Start the backend and the client's Expo SDK directly with the root `npm run dev` command, using normal LAN mode and forwarding optional Expo arguments. Stop both owned processes when either exits or the terminal is interrupted, preventing intermediate shells from leaving stale servers on restart.
+- Prevent Reanimated native dependency warnings in the shared page header and club-claim animations by passing explicit dependency arrays only on web.
+- Report missing Supabase configuration at server startup and preserve cached API posts when the database is unavailable.
+
 ## [0.10.0] — Unreleased
 
 ### Added

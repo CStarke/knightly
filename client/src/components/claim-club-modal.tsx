@@ -25,6 +25,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -180,6 +181,7 @@ export function ClaimClubModal() {
    * Smoothly morphs from gold (if focused) or standard border to Renew Green (#A2D683)
    * upon successful verification, while immediately turning Bright Red (#C2002F) on error.
    */
+  // Native worklets track their closures; dependency arrays are only used by web.
   const animatedCodeBoxStyle = useAnimatedStyle(() => {
     if (error) {
       return { borderColor: Brand.brightRed };
@@ -191,7 +193,7 @@ export function ClaimClubModal() {
       [baseBorder, Brand.renewGreen]
     );
     return { borderColor };
-  }, [error, isCodeFocused, theme.border]);
+  }, Platform.OS === 'web' ? [error, isCodeFocused, theme.border] : undefined);
 
   /**
    * Dynamic Verify Button Background Color Interpolation:
@@ -204,7 +206,7 @@ export function ClaimClubModal() {
       [theme.tint, Brand.renewGreen]
     );
     return { backgroundColor };
-  }, [theme.tint]);
+  }, Platform.OS === 'web' ? [theme.tint] : undefined);
 
   /**
    * 3D Cylindrical Tumbler Wheel Animation — "Verify Code" label:

@@ -9,14 +9,13 @@ import { createTimedFetch } from '@/services/timed-fetch';
  *
  * OFFLINE RESILIENCE & SPRINT 1 SLO (SC2):
  * Knightly must NEVER crash when the backend server is offline or unavailable.
- * All network calls are wrapped in strict try/catch with 2.5-second abort timeouts,
- * falling back cleanly to isolated seed data (`defaultPosts` & `CALVIN_EVENTS_SEED`).
+ * Network failures preserve previously fetched API posts without introducing demo data.
+ * Feed reads use a five-second deadline so offline requests finish predictably.
  */
 
-import { posts as defaultPosts, type Post } from '@/data/feed';
-import { CALVIN_EVENTS_SEED } from '@/data/calvin-events-seed';
+import type { Post } from '@/data/feed';
 import { API_BASE_URL } from '@/services/api-config';
-import { adaptCalvinEventToPost } from '@/utils/calvin-event-adapter';
+import { loadCachedFeedPosts } from '@/services/feed-cache';
 import { adaptDatabasePostToClientPost, type DatabasePostRow } from '@/utils/post-database-adapter';
 
 export interface FetchPostsOptions {
@@ -50,10 +49,10 @@ export interface CreatePostPayload {
 
 /**
  * Fetches published posts from the unified Supabase database via the REST API with detailed error reporting.
- * Falls back cleanly to isolated offline seed posts if unreachable.
+ * Preserves cached API posts on failure. A successful empty response clears the feed.
  *
  * @param options - Query filters, pagination, and error callback
- * @param fallbackPosts - Optional in-memory posts to preserve during offline state
+ * @param fallbackPosts - Previously fetched API posts to preserve during offline state
  * @returns FetchFeedPostsResult containing posts, error flag, and optional error message
  */
 export async function fetchFeedPostsDetailed(
@@ -85,12 +84,11 @@ export async function fetchFeedPostsDetailed(
 
     if (res.ok) {
       const rows: DatabasePostRow[] = await res.json();
-      if (Array.isArray(rows) && rows.length > 0) {
-        return {
-          posts: rows.map(adaptDatabasePostToClientPost),
-          isError: false,
-        };
-      }
+      if (!Array.isArray(rows)) throw new Error('Server returned an invalid posts response');
+      return {
+        posts: rows.map(adaptDatabasePostToClientPost),
+        isError: false,
+      };
     } else {
       isError = true;
       errorMessage = `Server returned status ${res.status}`;
@@ -102,22 +100,9 @@ export async function fetchFeedPostsDetailed(
     options.onError?.(err instanceof Error ? err : new Error(errorMessage));
   }
 
-  // ISOLATED HARDCODED FALLBACK (Required by Sprint 1 SLO SC2)
-  // Keep an already-rendered feed unchanged offline instead of rebuilding/re-timestamping its cards.
-  if (fallbackPosts) {
-    return {
-      posts: fallbackPosts,
-      isError,
-      errorMessage,
-    };
-  }
-
-  const fallbackScraped = CALVIN_EVENTS_SEED.map((e, idx) =>
-    adaptCalvinEventToPost(e, Date.now() - idx * 3600 * 1000)
-  );
-
+  // Preserve the exact cached records and timestamps; a first offline visit has no posts.
   return {
-    posts: [...defaultPosts, ...fallbackScraped],
+    posts: fallbackPosts ?? loadCachedFeedPosts(),
     isError,
     errorMessage,
   };
@@ -125,7 +110,7 @@ export async function fetchFeedPostsDetailed(
 
 /**
  * Fetches published posts from the unified Supabase database via the REST API.
- * Falls back cleanly to isolated offline seed posts if unreachable.
+ * Returns cached API posts if unreachable, or an empty list without a cache.
  *
  * @param options - Query filters and pagination
  * @param fallbackPosts - Optional in-memory posts to preserve during offline state
@@ -164,7 +149,7 @@ export async function createPostApi(payload: CreatePostPayload): Promise<Post | 
       console.warn('[posts-api.createPostApi] Server rejected post:', res.status, errorJson);
     }
   } catch (err: any) {
-    // Offline or network error: log diagnostic and return null so caller preserves optimistic local post
+    // Return null so the composer can retain the draft without showing an unpublished post.
     console.warn('[posts-api.createPostApi] Network / offline error:', err?.message || err);
   }
 

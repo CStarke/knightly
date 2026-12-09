@@ -1,3 +1,4 @@
+import { posts as defaultPosts } from './fixtures/feed-posts';
 /**
  * US-N07: Loading, Empty, and Request-Failure Error States Test Suite
  *
@@ -26,13 +27,13 @@
  * 4. Posts API Resilience & Detailed Error Reporting (posts-api.ts):
  *    - fetchFeedPostsDetailed returns isError: false on 200 responses.
  *    - fetchFeedPostsDetailed returns isError: true and invokes options.onError on HTTP error or network throw.
- *    - Offline resilience: preserves in-memory fallback posts or seed data without unhandled exceptions.
+ *    - Offline resilience: preserves in-memory cached API posts without unhandled exceptions.
  * 5. Feed Context Loading, Error, and Retry State Coordination (FeedContext):
  *    - Initial mount triggers isLoading=true then false upon fetch resolution.
  *    - Network errors populate error state with descriptive message.
  *    - retryFeed() resets error to null before re-attempting fetch.
  *    - clearError() manually clears error to null.
- *    - Successful refresh clears previous error state and preserves locally authored posts (p-local-*).
+ *    - Successful refresh clears previous error state and replaces stale cached entries.
  * 6. Template-Level Feature Inheritance & Anti-Monolith Screen Integration:
  *    - FeedScreen, FeedMobileView, and FeedWebView delegate to ErrorBanner, FeedLoadingSkeleton, and FeedEmptyState.
  *    - Zero duplicate inline error or skeleton elements outside template files.
@@ -60,7 +61,7 @@ import type {
   SkeletonLine as SkeletonLineTypeFn,
 } from '@/components/ui/skeleton';
 import { Brand, Radius } from '@/constants/theme';
-import { posts as defaultPosts, sortPostsByDate, type Post } from '@/data/feed';
+import { sortPostsByDate, type Post } from '@/data/feed';
 import {
   fetchFeedPosts,
   fetchFeedPostsDetailed,
@@ -963,7 +964,7 @@ describe('US-N07: Loading, Empty, and Request-Failure Error States Test Suite', 
         assert.ok(result.errorMessage?.includes('500'), 'errorMessage must reference status 500');
         assert.ok(errorReceived, 'onError callback must be invoked on HTTP 500');
         assert.strictEqual(errorReceived?.message, 'Server returned status 500');
-        assert.ok(result.posts.length > 0, 'Must provide seed data fallback on failure');
+        assert.deepStrictEqual(result.posts, [], 'No demo posts should be inserted on failure');
       } finally {
         globalThis.fetch = originalFetch;
       }
@@ -1008,7 +1009,7 @@ describe('US-N07: Loading, Empty, and Request-Failure Error States Test Suite', 
           'errorMessage must capture network exception detail'
         );
         assert.ok(errorReceived instanceof Error);
-        assert.ok(result.posts.length > 0, 'Must fall back to offline seed data');
+        assert.deepStrictEqual(result.posts, [], 'Offline without a cache has no posts');
       } finally {
         globalThis.fetch = originalFetch;
       }
@@ -1038,7 +1039,7 @@ describe('US-N07: Loading, Empty, and Request-Failure Error States Test Suite', 
       try {
         const posts = await fetchFeedPosts();
         assert.ok(Array.isArray(posts));
-        assert.ok(posts.length > 0, 'Must resolve to post array with fallback');
+        assert.deepStrictEqual(posts, [], 'A successful empty API response remains empty');
       } finally {
         globalThis.fetch = originalFetch;
       }
@@ -1092,12 +1093,7 @@ describe('US-N07: Loading, Empty, and Request-Failure Error States Test Suite', 
             setError(result.errorMessage || 'Unable to connect to campus network');
           } else {
             setError(null);
-            if (result.posts && result.posts.length > 0) {
-              setFeedPosts((prev) => {
-                const localOnly = prev.filter((p) => p.id.startsWith('p-local-'));
-                return sortPostsByDate([...localOnly, ...result.posts]);
-              });
-            }
+            setFeedPosts(() => sortPostsByDate(result.posts));
           }
         } catch (err: any) {
           setError(err?.message || 'Unable to connect to campus network');
@@ -1114,12 +1110,7 @@ describe('US-N07: Loading, Empty, and Request-Failure Error States Test Suite', 
             setError(result.errorMessage || 'Unable to connect to campus network');
           } else {
             setError(null);
-            if (result.posts && result.posts.length > 0) {
-              setFeedPosts((prev) => {
-                const localOnly = prev.filter((p) => p.id.startsWith('p-local-'));
-                return sortPostsByDate([...localOnly, ...result.posts]);
-              });
-            }
+            setFeedPosts(() => sortPostsByDate(result.posts));
           }
         } catch (err: any) {
           setError(err?.message || 'Unable to connect to campus network');
@@ -1267,7 +1258,7 @@ describe('US-N07: Loading, Empty, and Request-Failure Error States Test Suite', 
       assert.strictEqual(harness.isRefreshing, false);
     });
 
-    it('refreshFeed: successful pull-to-refresh clears previous error state and merges local posts', async () => {
+    it('refreshFeed: successful pull-to-refresh clears previous error state and replaces stale cached posts', async () => {
       const now = Date.now();
       const localPost: Post = {
         id: `p-local-${now}`,
@@ -1301,7 +1292,7 @@ describe('US-N07: Loading, Empty, and Request-Failure Error States Test Suite', 
       }));
 
       assert.strictEqual(harness.error, null, 'Successful refresh must clear stale error');
-      assert.strictEqual(harness.posts[0].id, localPost.id, 'Local post must remain at top of feed');
+      assert.deepStrictEqual(harness.posts, serverPosts, 'Successful API snapshots replace stale cache entries');
       assert.ok(harness.posts.some((p) => p.id === serverPosts[0].id));
     });
 

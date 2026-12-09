@@ -40,14 +40,21 @@ David Idowu, Daniel Okereke, Caleb Starkenburg, Kellen Morford, and John Zhan
 # 1. Install dependencies across both client and server
 npm run install:all
 
-# 2. Start the Expo development client
-npm start
-# Use npm run dev to start both the backend and Expo together.
+# 2. Start the backend and Expo together over your local network
+npm run dev
+# Scan the new QR code with Expo Go; keep this terminal running.
 # Press 'a' for Android, 'i' for iOS simulator, or 'w' for Web
 
-# 3. (Optional) Run the backend API server in a separate terminal
+# Alternatively, start Expo over LAN and the backend in separate terminals
+npm start
 npm --prefix server start
 ```
+
+For phone access, connect your computer and phone to the same Wi-Fi network and allow
+Node.js through Windows Firewall. The network must allow connections between devices;
+some campus or guest networks block them. A personal hotspot is an alternative for
+local development on those networks. The backend uses port 3000 and Expo normally uses
+port 8081. Optional Expo flags can be passed with `npm run dev -- <options>`.
 
 ### Running Tests
 

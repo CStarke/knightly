@@ -1,3 +1,4 @@
+import { posts as defaultPosts } from './fixtures/feed-posts';
 /**
  * US-N06: Pull-to-Refresh Gestures & Manual Refresh Actions Test Suite
  *
@@ -16,9 +17,9 @@
  * 3. Offline Resilience & Graceful Fallback (Sprint 1 SLO SC2):
  *    Knightly must NEVER crash when the backend server is offline or unavailable.
  *    All refresh operations catch network errors gracefully and preserve cached/seed data.
- * 4. Local-Only Post Preservation:
- *    When refreshing the feed, locally authored posts (`p-local-*`) survive and merge seamlessly
- *    with fresh server posts, sorted descending by date.
+ * 4. API Snapshot Authority:
+ *    Successful refreshes replace stale cached posts with server posts, sorted descending by date.
+ *    Failed refreshes preserve the current cached API posts.
  * 5. Coordinated State Refreshes:
  *    - Dining: Refreshes both student balance summary and venue operating windows in parallel.
  *    - Safety: Refreshes both active advisories and emergency contacts in parallel.
@@ -36,7 +37,7 @@ import type { ReactElement } from 'react';
 
 import { Brand } from '@/constants/theme';
 import { diningHalls, mealPlan as defaultMealPlan } from '@/data/dining';
-import { posts as defaultPosts, sortPostsByDate, type Post } from '@/data/feed';
+import { sortPostsByDate, type Post } from '@/data/feed';
 import { emergencyContacts, safetyAlerts, type EmergencyContact, type SafetyAlert } from '@/data/safety';
 import {
   fetchDiningSummaryApi,
@@ -573,12 +574,7 @@ describe('US-N06: Pull-to-Refresh & Manual Refresh Actions Test Suite', () => {
         setIsRefreshing(true);
         try {
           const livePosts = await fetcher();
-          if (livePosts && livePosts.length > 0) {
-            setFeedPosts((prev) => {
-              const localOnly = prev.filter((p) => p.id.startsWith('p-local-'));
-              return sortPostsByDate([...localOnly, ...livePosts]);
-            });
-          }
+          setFeedPosts(() => sortPostsByDate(livePosts));
         } catch {
           // Gracefully swallowed per Sprint 1 SLO SC2
         } finally {
@@ -633,7 +629,7 @@ describe('US-N06: Pull-to-Refresh & Manual Refresh Actions Test Suite', () => {
       assert.deepStrictEqual(harness.stateHistory, [true, false]);
     });
 
-    it('Local Post Preservation: keeps locally authored posts across feed refreshes', async () => {
+    it('API Snapshot: replaces stale cached entries after a successful refresh', async () => {
       const now = Date.now();
       const localPost: Post = {
         id: `p-local-${now}`,
@@ -655,8 +651,8 @@ describe('US-N06: Pull-to-Refresh & Manual Refresh Actions Test Suite', () => {
       await harness.refreshFeed(async () => liveServerPosts);
 
       const hasLocal = harness.posts.some((p) => p.id === localPost.id);
-      assert.ok(hasLocal, 'Locally authored post must be preserved across feed refreshes');
-      assert.strictEqual(harness.posts[0].id, localPost.id, 'Newest local post must remain at the top');
+      assert.ok(!hasLocal, 'Records absent from the API must be removed on success');
+      assert.deepStrictEqual(harness.posts, liveServerPosts);
     });
 
     it('Contract Invariant: useFeed throws descriptive error when used outside FeedProvider', () => {

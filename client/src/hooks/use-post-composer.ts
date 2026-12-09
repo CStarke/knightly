@@ -221,6 +221,8 @@ export function usePostComposer(): PostComposerState {
   // 7. Success Confirmation Modal State
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [publishedClubName, setPublishedClubName] = useState('');
+  const [isPublishing, setIsPublishing] = useState(false);
+  const publishInFlightRef = useRef(false);
 
   // Auto-commit on tab switch
   const postTabIndex = useMemo(() => {
@@ -583,6 +585,7 @@ export function usePostComposer(): PostComposerState {
   const isCustomWhenValid = !isCustomWhen || customWhenText.length <= MAX_CUSTOM_WHEN_LENGTH;
 
   const canPublish =
+    !isPublishing &&
     Boolean(isLeader) &&
     Boolean(activeClub) &&
     isTitleValid &&
@@ -676,68 +679,79 @@ export function usePostComposer(): PostComposerState {
 
   // Publish Submission Lifecycle
   const handlePublish = async () => {
-    if (!canPublish || !activeClub) return;
+    if (!canPublish || !activeClub || publishInFlightRef.current) return;
+    // Block duplicate taps while the API confirms publication.
+    publishInFlightRef.current = true;
+    setIsPublishing(true);
+    try {
 
-    const clubName = activeClub.name;
-    let finalImageUrl = imageUrl;
+      const clubName = activeClub.name;
+      let finalImageUrl = imageUrl;
 
-    if (isEditing && cropperRef.current) {
-      try {
-        const cropRes = await cropperRef.current.applyCrop();
-        if (cropRes) {
-          finalImageUrl = cropRes.uri;
-          setImageUrl(cropRes.uri);
-          setSavedTransform(cropRes.transform);
+      if (isEditing && cropperRef.current) {
+        try {
+          const cropRes = await cropperRef.current.applyCrop();
+          if (cropRes) {
+            finalImageUrl = cropRes.uri;
+            setImageUrl(cropRes.uri);
+            setSavedTransform(cropRes.transform);
+          }
+        } catch (cropErr) {
+          console.warn('[usePostComposer] Auto-applying crop before publish failed:', cropErr);
         }
-      } catch (cropErr) {
-        console.warn('[usePostComposer] Auto-applying crop before publish failed:', cropErr);
+        setIsEditing(false);
       }
+
+      const completedDate = completeDateDigits(rawDate);
+      if (completedDate !== rawDate) {
+        setRawDate(completedDate);
+        setSelectedDate(formatDateSegments(completedDate).formatted);
+        if (dateInputRef.current) {
+          const node = (dateInputRef.current as any)._node || (dateInputRef.current as any);
+          if (node && 'value' in node) {
+            node.value = completedDate;
+          }
+        }
+      }
+
+      await createPost({
+        club: activeClub,
+        title: trimmedTitle,
+        description: trimmedDescription,
+        image: finalImageUrl ?? undefined,
+        when: computedWhen,
+        where: computedWhere,
+      });
+
+      setTitle('');
+      setDescription('');
+      setImageUrl(null);
+      setRawImage(null);
+      setSavedTransform(null);
       setIsEditing(false);
+      setIsCustomWhen(false);
+      setRawDate('');
+      setSelectedDate('');
+      setRawTime('');
+      setTimePeriod('PM');
+      setRawEndTime('');
+      setEndTimePeriod('PM');
+      setEndPeriodManuallySet(false);
+      setCustomWhenText('');
+      setWhereText('');
+      setDateError(null);
+      setTimeError(null);
+      setEndTimeError(null);
+
+      setPublishedClubName(clubName);
+      setShowSuccessModal(true);
+    } catch (error) {
+      // Keep all draft fields available for retry and never report a failed write as published.
+      Alert.alert('Unable to publish', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      publishInFlightRef.current = false;
+      setIsPublishing(false);
     }
-
-    const completedDate = completeDateDigits(rawDate);
-    if (completedDate !== rawDate) {
-      setRawDate(completedDate);
-      setSelectedDate(formatDateSegments(completedDate).formatted);
-      if (dateInputRef.current) {
-        const node = (dateInputRef.current as any)._node || (dateInputRef.current as any);
-        if (node && 'value' in node) {
-          node.value = completedDate;
-        }
-      }
-    }
-
-    createPost({
-      club: activeClub,
-      title: trimmedTitle,
-      description: trimmedDescription,
-      image: finalImageUrl ?? undefined,
-      when: computedWhen,
-      where: computedWhere,
-    });
-
-    setTitle('');
-    setDescription('');
-    setImageUrl(null);
-    setRawImage(null);
-    setSavedTransform(null);
-    setIsEditing(false);
-    setIsCustomWhen(false);
-    setRawDate('');
-    setSelectedDate('');
-    setRawTime('');
-    setTimePeriod('PM');
-    setRawEndTime('');
-    setEndTimePeriod('PM');
-    setEndPeriodManuallySet(false);
-    setCustomWhenText('');
-    setWhereText('');
-    setDateError(null);
-    setTimeError(null);
-    setEndTimeError(null);
-
-    setPublishedClubName(clubName);
-    setShowSuccessModal(true);
   };
 
   const handleViewFeed = () => {
