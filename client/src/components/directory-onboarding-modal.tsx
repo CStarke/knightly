@@ -38,8 +38,6 @@ export type DirectoryOnboardingModalProps = {
     directoryOptIn: boolean;
     directoryVisibleFields: DirectoryVisibleFields;
   }) => void;
-  /** Optional dismiss / close handler */
-  onClose?: () => void;
 };
 
 /**
@@ -48,7 +46,6 @@ export type DirectoryOnboardingModalProps = {
 export function DirectoryOnboardingModal({
   visible,
   onComplete,
-  onClose,
 }: DirectoryOnboardingModalProps) {
   const theme = useTheme();
 
@@ -76,17 +73,18 @@ export function DirectoryOnboardingModal({
     });
   };
 
+  // The shared template routes Android Back and dismiss requests to onClose.
+  // A privacy choice must be completed with Save Preferences, never dismissed implicitly.
   return (
     <ModalDialog
       visible={visible}
-      onClose={onClose || (() => {})}
+      onClose={() => {}}
       dismissOnBackdropPress={false}
       cardStyle={[styles.modalCard, { backgroundColor: theme.backgroundElement }]}
     >
       <ModalHeader
         title="Directory Privacy (FERPA)"
         icon={{ sf: 'lock.shield', md: 'security', color: Brand.gold }}
-        onClose={onClose}
       />
 
       <View style={styles.body}>

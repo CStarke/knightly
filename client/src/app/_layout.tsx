@@ -70,7 +70,6 @@ function RootNavigator({ isDark }: { isDark: boolean }) {
     isAuthenticated,
     isAppMounted,
     showDirectoryPrompt,
-    dismissDirectoryPrompt,
     updateDirectoryPreferences,
   } = useAuth();
 
@@ -134,7 +133,6 @@ function RootNavigator({ isDark }: { isDark: boolean }) {
           onComplete={(prefs) => {
             updateDirectoryPreferences(prefs.directoryOptIn, prefs.directoryVisibleFields);
           }}
-          onClose={dismissDirectoryPrompt}
         />
       )}
     </View>
