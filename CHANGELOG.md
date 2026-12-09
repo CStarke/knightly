@@ -5,6 +5,16 @@ All notable changes to the Knightly application will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to semantic application versioning defined in `AGENTS.md`.
 
+## [0.11.0] - Unreleased
+
+### Changed
+
+- Make Knightly's floating bottom tabs a compact 56px icon-only dock inspired by Instagram, with larger 30px icons, 24px side insets, muted inactive icons, and heavier selected icons in the theme accent color. Light mode uses a fully opaque white surface; dark mode retains the borderless glass background. Native and mobile web share the bar, accessible tab names, navigation handling, and safe-area docking.
+
+### Fixed
+
+- Reduce redundant tab-switch rendering by isolating the existing icon animations, memoizing unchanged glyphs and the navigation backdrop, and keeping the selected icon's font configuration stable. Preserve navigation, animation timing, live blur, themes, accessibility, and background/foreground behavior.
+
 ## [0.10.1] - Unreleased
 
 ### Changed

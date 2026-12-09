@@ -4,17 +4,13 @@ import {
   TabList,
   TabTrigger,
   Tabs,
-  type TabListProps,
-  type TabTriggerSlotProps,
 } from 'expo-router/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
   BackHandler,
   Dimensions,
-  GestureResponderEvent,
   Keyboard,
-  Pressable,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -23,7 +19,6 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   cancelAnimation,
   Easing,
-  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -31,13 +26,12 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CampusMapContent } from '@/components/campus-map-content';
 import { CampusMapNavigationProvider } from '@/context/campus-map-navigation-context';
 import { usePhantomPage } from '@/hooks/use-phantom-page';
 
-import { ThemedText } from '@/components/themed-text';
+import { BottomBar, TabButton } from '@/components/bottom-tab-bar';
 import { DiningActivityView } from '@/components/dining-activity';
 import { ClubsDirectoryView } from '@/components/clubs-directory-view';
 import { ClubDetailView } from '@/components/club-detail-view';
@@ -45,19 +39,16 @@ import { CompleteClubProfileView } from '@/components/complete-club-profile-view
 import { SwipeableAppHeader } from '@/components/ui/swipeable-app-header';
 import { HeaderBackButton } from '@/components/ui/header-back-button';
 import { HeaderOverlay } from '@/components/ui/header-overlay';
-import { navigationChromeStyles } from '@/components/ui/navigation-chrome';
-import { Icon } from '@/components/ui/icon';
+import { NavigationBlurProvider, NavigationBlurTarget } from '@/components/ui/navigation-glass';
 import { ParallaxStarfield } from '@/components/ui/starfield';
 import { getTabHeader } from '@/constants/tab-headers';
 import { PHANTOM_TABS, getBlankAfterSlot } from '@/constants/phantom-tabs';
-import { Spacing } from '@/constants/theme';
 import { DiningActivityProvider } from '@/context/dining-activity-context';
 import { ClubsNavigationProvider } from '@/context/clubs-navigation-context';
 import { TabPagerPriorityProvider } from '@/context/tab-pager-priority-context';
 import { StarfieldContext } from '@/context/starfield-context';
 import { getClubById } from '@/data/clubs';
 import { useClubLeadership } from '@/context/club-leadership-context';
-import { useTheme } from '@/hooks/use-theme';
 
 import {
   TabNavigationContext,
@@ -224,25 +215,29 @@ export default function AppTabs() {
 
   return (
     <TabNavigationContext.Provider value={tabNavValue}>
-      <Tabs options={{ backBehavior: 'none' }}>
-        <SwipeableTabPager
-          bottomBarTranslateY={bottomBarTranslateY}
-          tabs={tabs}
-          pagerNavigateRef={pagerNavigateRef}
-          activeTabIndex={activeTabIndex}
-          setActiveTabIndex={setActiveTabIndex}
-        />
+      <NavigationBlurProvider>
+        <Tabs options={{ backBehavior: 'none' }}>
+          <NavigationBlurTarget style={{ flex: 1 }}>
+            <SwipeableTabPager
+              bottomBarTranslateY={bottomBarTranslateY}
+              tabs={tabs}
+              pagerNavigateRef={pagerNavigateRef}
+              activeTabIndex={activeTabIndex}
+              setActiveTabIndex={setActiveTabIndex}
+            />
+          </NavigationBlurTarget>
 
-        <TabList asChild>
-          <BottomBar translateY={bottomBarTranslateY}>
-            {tabs.map((meta, index) => (
-              <TabTrigger key={meta.name} name={meta.name} href={meta.href} asChild>
-                <TabButton meta={meta} index={index} activeTabIndex={activeTabIndex} />
-              </TabTrigger>
-            ))}
-          </BottomBar>
-        </TabList>
-      </Tabs>
+          <TabList asChild>
+            <BottomBar translateY={bottomBarTranslateY}>
+              {tabs.map((meta, index) => (
+                <TabTrigger key={meta.name} name={meta.name} href={meta.href} asChild>
+                  <TabButton meta={meta} index={index} activeTabIndex={activeTabIndex} />
+                </TabTrigger>
+              ))}
+            </BottomBar>
+          </TabList>
+        </Tabs>
+      </NavigationBlurProvider>
     </TabNavigationContext.Provider>
   );
 }
@@ -1361,179 +1356,6 @@ function SwipeableTabPager({
   );
 }
 
-function BottomBar({
-  children,
-  style,
-  translateY,
-  ...props
-}: TabListProps & { translateY?: SharedValue<number> }) {
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
-
-  const animatedStyle = useAnimatedStyle(() => {
-    const ty = translateY ? translateY.value : 0;
-    return {
-      transform: [{ translateY: ty }],
-      opacity: ty > 60 ? 0 : 1 - ty / 60,
-    };
-  });
-
-  return (
-    <Animated.View
-      style={[
-        styles.bottomBarWrapper,
-        navigationChromeStyles.bottomBar,
-        {
-          backgroundColor: theme.backgroundElement,
-          // Keep the home-indicator safe area outside the floating surface so its icons stay centered.
-          bottom: Math.max(insets.bottom, Spacing.two),
-        },
-        animatedStyle,
-      ]}>
-
-      <View
-        {...props}
-        style={[
-          styles.bar,
-          {
-            backgroundColor: theme.backgroundElement,
-          },
-          style,
-        ]}>
-        {children}
-      </View>
-    </Animated.View>
-  );
-}
-
-/**
- * Individual Animated Bottom Tab Bar Button
- *
- * WHY DIRECT PATHNAME SYNCHRONIZATION (effectivelyFocused = meta.href === pathname)?
- * Expo Router's `<TabTrigger>` injects an `isFocused` boolean. However, if any subpage
- * or modal window opens or dismisses, React Navigation's internal state can dispatch
- * unrouted window restore events that set `isFocused = true` on the initial route (Index 0).
- * By evaluating `meta.href === pathname`, the visual active state is 100% strictly bound
- * to the actual active URL route. It is impossible for two tabs to ever illuminate at once.
- *
- * MOTION DESIGN:
- * - Spring Pop: Uses a bouncy spring (damping 14, stiffness 170, mass 0.6) that pops
- *   the icon up to 1.16 scale before settling at 1.0.
- * - Vertical Lift: Lifts the active icon from y: 6 up to y: -1 to make room for the text label.
- * - Dual Icon Layers: Cross-fades between the muted outline icon and tinted solid icon.
- */
-function TabButton({
-  meta,
-  index,
-  activeTabIndex,
-  isFocused: _isFocused,
-  ...props
-}: TabTriggerSlotProps & { meta: TabMeta; index: number; activeTabIndex: number }) {
-  const theme = useTheme();
-  const tabNav = useTabNavigation();
-  const effectivelyFocused = activeTabIndex === index;
-  const progress = useSharedValue(effectivelyFocused ? 1 : 0);
-
-  const effectivelyFocusedRef = useRef(effectivelyFocused);
-  effectivelyFocusedRef.current = effectivelyFocused;
-
-  useEffect(() => {
-    if (AppState.currentState === 'active') {
-      progress.value = withSpring(effectivelyFocused ? 1 : 0, {
-        damping: 14,
-        stiffness: 170,
-        mass: 0.6,
-      });
-    } else {
-      cancelAnimation(progress);
-      progress.value = effectivelyFocused ? 1 : 0;
-    }
-  }, [effectivelyFocused, progress]);
-
-  // Cleanly snap progress to current focus on foreground resume (recovering any frozen background springs)
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        cancelAnimation(progress);
-        progress.value = effectivelyFocusedRef.current ? 1 : 0;
-      }
-    });
-    return () => sub.remove();
-  }, [progress]);
-
-  const iconContainerAnimatedStyle = useAnimatedStyle(() => {
-    const p = progress.value;
-    // Spring pop on selection: scales up to ~1.16 before settling to 1.0
-    const scale = interpolate(p, [0, 0.55, 1], [0.94, 1.16, 1.0]);
-    // Smooth vertical lift: centered at y: 6 when inactive, lifted to y: -1 when active
-    const translateY = interpolate(p, [0, 1], [6, -1]);
-
-    return {
-      transform: [{ translateY }, { scale }],
-    };
-  });
-
-  const activeIconStyle = useAnimatedStyle(() => ({
-    opacity: progress.value,
-  }));
-
-  const inactiveIconStyle = useAnimatedStyle(() => ({
-    opacity: 1 - progress.value,
-  }));
-
-  const labelAnimatedStyle = useAnimatedStyle(() => {
-    const p = progress.value;
-    return {
-      opacity: interpolate(p, [0, 0.3, 1], [0, 0.4, 1]),
-      transform: [
-        { translateY: interpolate(p, [0, 1], [6, 0]) },
-        { scale: interpolate(p, [0, 1], [0.8, 1]) },
-      ],
-    };
-  });
-
-  const handlePress = (e: GestureResponderEvent) => {
-    e.preventDefault?.();
-    if (tabNav) {
-      tabNav.navigateToTab(index, meta.href);
-    } else {
-      props.onPress?.(e);
-    }
-  };
-
-  return (
-    <Pressable
-      {...(props as any)}
-      onPress={handlePress}
-      accessibilityRole="button"
-      accessibilityState={{ selected: !!effectivelyFocused }}
-      accessibilityLabel={meta.label}
-      style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
-      <View style={styles.tabContent}>
-        <Animated.View style={[styles.iconWrapper, iconContainerAnimatedStyle]}>
-          <Animated.View style={[styles.iconLayer, inactiveIconStyle]}>
-            <Icon sf={meta.sf} md={meta.md} size={22} color={theme.textMuted} />
-          </Animated.View>
-          <Animated.View style={[styles.iconLayer, activeIconStyle]}>
-            <Icon
-              sf={meta.sfActive ?? meta.sf}
-              md={meta.mdActive ?? meta.md}
-              size={22}
-              color={theme.tint}
-            />
-          </Animated.View>
-        </Animated.View>
-
-        <Animated.View pointerEvents="none" style={[styles.labelWrapper, labelAnimatedStyle]}>
-          <ThemedText style={[styles.label, { color: theme.tint }]} numberOfLines={1}>
-            {meta.label}
-          </ThemedText>
-        </Animated.View>
-      </View>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   pagerContainer: {
     flex: 1,
@@ -1547,55 +1369,5 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
     height: '100%',
-  },
-  bottomBarWrapper: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    zIndex: 10,
-  },
-  bar: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: Spacing.one + 2,
-    paddingHorizontal: Spacing.one,
-  },
-  tab: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 48,
-  },
-  tabContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 48,
-  },
-  iconWrapper: {
-    width: 26,
-    height: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconLayer: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  labelWrapper: {
-    height: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-  label: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: '700',
-    letterSpacing: 0.2,
   },
 });

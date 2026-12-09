@@ -2,7 +2,7 @@ import { Platform, StyleSheet } from 'react-native';
 
 import { HeaderHorizontalInset, HeaderTopInset, Radius, Spacing } from '@/constants/theme';
 
-/** Inset navigation surfaces so all four rounded corners show against the page. */
+/** Shared header geometry and the floating bottom navigation silhouette. */
 export const navigationChromeStyles = StyleSheet.create({
   header: {
     borderRadius: Radius.xl,
@@ -15,10 +15,10 @@ export const navigationChromeStyles = StyleSheet.create({
   },
   bottomBar: {
     borderRadius: Radius.xl,
-    left: Spacing.two,
-    right: Spacing.two,
+    left: Spacing.four,
+    right: Spacing.four,
     bottom: Spacing.two,
-    // Clip the inner surface to the same rounded silhouette.
+    // Clip the borderless blur surface to the floating rounded shape.
     overflow: 'hidden',
   },
 });

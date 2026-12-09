@@ -114,6 +114,16 @@ export const Colors = {
   },
 } as const;
 
+/** Navigation materials: opaque white in light mode, translucent glass in dark mode. */
+export const NavigationGlass = {
+  light: {
+    tint: Brand.pureWhite,
+  },
+  dark: {
+    tint: 'rgba(20, 22, 25, 0.42)',
+  },
+} as const;
+
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 export type Theme = (typeof Colors)['light'];
 
@@ -172,3 +182,10 @@ export const MaxContentWidth = 800;
 
 /** Standard bottom content inset to provide generous breathing room above the floating tab bar across all tab screens. */
 export const BottomTabContentInset = 96;
+
+/** Compact dock dimensions shared by both icon layers and every tab's touch target. */
+export const BottomTabBarSizing = {
+  height: 56,
+  iconSize: 30,
+  iconFrameSize: Spacing.five + Spacing.one,
+} as const;
