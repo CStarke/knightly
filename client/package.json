@@ -1,10 +1,11 @@
 {
   "name": "calvinapp",
   "main": "expo-router/entry",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "dependencies": {
     "@expo/ui": "~58.1.1",
     "expo": "~58.1.2",
+    "expo-blur": "~58.0.6",
     "expo-brightness": "~58.0.3",
     "expo-constants": "~58.0.13",
     "expo-device": "~58.0.5",
@@ -35,6 +36,7 @@
     "@expo/ngrok": "^4.1.3",
     "@types/node": "^26.5.1",
     "@types/react": "~19.3.0",
+    "happy-dom": "^21.0.4",
     "tsx": "^4.23.13",
     "typescript": "~6.0.3"
   },

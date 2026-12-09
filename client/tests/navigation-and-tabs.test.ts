@@ -722,11 +722,16 @@ describe('Navigation, Tabs & Gestures Domain', () => {
   });
 
   describe('Web & Mobile Platform Layout Isolation & UI Discovery', () => {
-    it('verifies mobile BottomBar is strictly anchored with absolute positioning', () => {
-      const tabsCode = readSrc('components/app-tabs.tsx');
+    it('verifies native and mobile web share the same absolutely anchored BottomBar', () => {
+      for (const host of ['components/app-tabs.tsx', 'components/app-tabs.web.tsx']) {
+        const hostCode = readSrc(host);
+        assert.ok(hostCode.includes("from '@/components/bottom-tab-bar'"), `${host} must use the shared bottom bar`);
+        assert.ok(!hostCode.includes('function BottomBar('), `${host} must not duplicate the navigation template`);
+      }
+      const tabsCode = readSrc('components/bottom-tab-bar.tsx');
       assert.ok(
         tabsCode.includes("bottomBarWrapper: {\n    position: 'absolute',\n    bottom: 0,\n    left: 0,\n    right: 0,\n    zIndex: 10,"),
-        'app-tabs.tsx bottomBarWrapper must preserve absolute positioning at bottom: 0'
+        'the shared bottomBarWrapper must preserve absolute positioning at bottom: 0'
       );
     });
 

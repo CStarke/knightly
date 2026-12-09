@@ -6,44 +6,37 @@
  * and mobile web browsers (< 768px viewports in app-tabs.web.tsx).
  *
  * BRANDING & ERGONOMICS:
- * 1. Rounded Surface: Shared navigation styling clips the bar to its inset rounded outline.
- * 2. Absolute Grounded Docking: Anchored flush with bottom screen edge and clears safe area insets.
- * 3. Spring Pop & Lift Motion: Bouncy spring pops active icon up to 1.16x and lifts it smoothly to make room for label.
- * 4. Dual-Layer Icon Crossfade: Crossfades between textMuted outline and theme.tint solid icon.
+ * 1. Floating Surface: Solid in light mode, with a glass backdrop in dark mode.
+ * 2. Safe-Area Docking: The floating surface sits above the system home indicator.
+ * 3. Compact Icon Layout: Larger centered icons sit within comfortably sized touch targets.
+ * 4. Brand-Colored Selection: Crossfade from a muted icon to the theme accent without shifting its baseline.
  */
 
 import type { TabListProps, TabTriggerSlotProps } from 'expo-router/ui';
-import { useEffect } from 'react';
 import {
-  AppState,
   GestureResponderEvent,
   Pressable,
   StyleSheet,
   View,
 } from 'react-native';
 import Animated, {
-  cancelAnimation,
-  interpolate,
   useAnimatedStyle,
-  useSharedValue,
-  withSpring,
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ThemedText } from '@/components/themed-text';
-import { Icon } from '@/components/ui/icon';
+import { AnimatedTabIcon } from '@/components/ui/animated-tab-icon';
 import { navigationChromeStyles } from '@/components/ui/navigation-chrome';
-import { Spacing } from '@/constants/theme';
+import { NavigationGlassBackdrop } from '@/components/ui/navigation-glass';
+import { BottomTabBarSizing, Spacing } from '@/constants/theme';
 import { useTabNavigation, type TabMeta } from '@/context/tab-navigation-context';
-import { useTheme } from '@/hooks/use-theme';
 
 export interface BottomBarProps extends TabListProps {
   translateY?: SharedValue<number>;
 }
 
 /**
- * Rounded bottom bar container with safe-area spacing.
+ * Compact floating bar with safe-area spacing shared by native and mobile web.
  */
 export function BottomBar({
   children,
@@ -51,14 +44,12 @@ export function BottomBar({
   translateY,
   ...props
 }: BottomBarProps) {
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
 
   const animatedStyle = useAnimatedStyle(() => {
     const ty = translateY ? translateY.value : 0;
     return {
       transform: [{ translateY: ty }],
-      opacity: ty > 60 ? 0 : 1 - ty / 60,
     };
   });
 
@@ -68,19 +59,16 @@ export function BottomBar({
         styles.bottomBarWrapper,
         navigationChromeStyles.bottomBar,
         {
-          backgroundColor: theme.backgroundElement,
+          bottom: Math.max(insets.bottom, Spacing.two),
         },
         animatedStyle,
       ]}>
 
+      <NavigationGlassBackdrop />
       <View
         {...props}
         style={[
           styles.bar,
-          {
-            backgroundColor: theme.backgroundElement,
-            paddingBottom: Math.max(insets.bottom, Spacing.two),
-          },
           style,
         ]}>
         {children}
@@ -96,7 +84,11 @@ export interface TabButtonProps extends TabTriggerSlotProps {
 }
 
 /**
- * Individual animated bottom tab trigger with spring pop and icon crossfade.
+ * Icon-only tab trigger with an accessible name and a subtle selection crossfade.
+ *
+ * The controller's activeTabIndex owns visual focus. Expo Router's injected isFocused
+ * can temporarily point at the initial route after dismissing a native subpage or
+ * resuming an external intent; using the controller keeps one tab selected.
  */
 export function TabButton({
   meta,
@@ -105,66 +97,17 @@ export function TabButton({
   isFocused: _isFocused,
   ...props
 }: TabButtonProps) {
-  const theme = useTheme();
   const tabNav = useTabNavigation();
   const effectivelyFocused = activeTabIndex === index;
-  const progress = useSharedValue(effectivelyFocused ? 1 : 0);
-
-  useEffect(() => {
-    cancelAnimation(progress);
-    if (AppState.currentState === 'active') {
-      progress.value = withSpring(effectivelyFocused ? 1 : 0, {
-        damping: 14,
-        stiffness: 170,
-        mass: 0.6,
-      });
-    } else {
-      progress.value = effectivelyFocused ? 1 : 0;
-    }
-  }, [effectivelyFocused, progress]);
-
-  // Cleanly snap progress to current focus on foreground resume and background freeze
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', () => {
-      cancelAnimation(progress);
-      progress.value = effectivelyFocused ? 1 : 0;
-    });
-    return () => sub.remove();
-  }, [effectivelyFocused, progress]);
-
-  const iconContainerAnimatedStyle = useAnimatedStyle(() => {
-    const p = progress.value;
-    const scale = interpolate(p, [0, 0.55, 1], [0.94, 1.16, 1.0]);
-    const translateY = interpolate(p, [0, 1], [6, -1]);
-
-    return {
-      transform: [{ translateY }, { scale }],
-    };
-  });
-
-  const activeIconStyle = useAnimatedStyle(() => ({
-    opacity: progress.value,
-  }));
-
-  const inactiveIconStyle = useAnimatedStyle(() => ({
-    opacity: 1 - progress.value,
-  }));
-
-  const labelAnimatedStyle = useAnimatedStyle(() => {
-    const p = progress.value;
-    return {
-      opacity: interpolate(p, [0, 0.3, 1], [0, 0.4, 1]),
-      transform: [
-        { translateY: interpolate(p, [0, 1], [6, 0]) },
-        { scale: interpolate(p, [0, 1], [0.8, 1]) },
-      ],
-    };
-  });
 
   const handlePress = (e: GestureResponderEvent) => {
     e.preventDefault?.();
-    tabNav?.navigateToTab(index, meta.href);
-    props.onPress?.(e);
+    // The pager/controller owns navigation; avoid a second route action from TabTrigger.
+    if (tabNav) {
+      tabNav.navigateToTab(index, meta.href);
+    } else {
+      props.onPress?.(e);
+    }
   };
 
   return (
@@ -175,27 +118,7 @@ export function TabButton({
       accessibilityState={{ selected: !!effectivelyFocused }}
       accessibilityLabel={meta.label}
       style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
-      <View style={styles.tabContent}>
-        <Animated.View style={[styles.iconWrapper, iconContainerAnimatedStyle]}>
-          <Animated.View style={[styles.iconLayer, inactiveIconStyle]}>
-            <Icon sf={meta.sf} md={meta.md} size={22} color={theme.textMuted} />
-          </Animated.View>
-          <Animated.View style={[styles.iconLayer, activeIconStyle]}>
-            <Icon
-              sf={meta.sfActive ?? meta.sf}
-              md={meta.mdActive ?? meta.md}
-              size={22}
-              color={theme.tint}
-            />
-          </Animated.View>
-        </Animated.View>
-
-        <Animated.View pointerEvents="none" style={[styles.labelWrapper, labelAnimatedStyle]}>
-          <ThemedText style={[styles.label, { color: theme.tint }]} numberOfLines={1}>
-            {meta.label}
-          </ThemedText>
-        </Animated.View>
-      </View>
+      <AnimatedTabIcon meta={meta} focused={effectivelyFocused} />
     </Pressable>
   );
 }
@@ -212,43 +135,15 @@ const styles = StyleSheet.create({
     width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingTop: Spacing.one + 2,
     paddingHorizontal: Spacing.one,
   },
   tab: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    height: 48,
-  },
-  tabContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 48,
-  },
-  iconWrapper: {
-    width: 26,
-    height: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconLayer: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  labelWrapper: {
-    height: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
+    height: BottomTabBarSizing.height,
   },
   pressed: {
     opacity: 0.6,
-  },
-  label: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: '700',
-    letterSpacing: 0.2,
   },
 });
