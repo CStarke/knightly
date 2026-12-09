@@ -13,6 +13,7 @@ and this project adheres to semantic application versioning defined in `AGENTS.m
 
 ### Fixed
 
+- Show the FERPA directory privacy prompt immediately after sign-in, including while the profile request is pending or unavailable. Keep it open until Save Preferences is selected; profile responses, backdrop taps, and Android Back cannot dismiss it. Preserve saved choices against late responses and ignore responses from signed-out sessions.
 - Reduce redundant tab-switch rendering by isolating the existing icon animations, memoizing unchanged glyphs and the navigation backdrop, and keeping the selected icon's font configuration stable. Preserve navigation, animation timing, live blur, themes, accessibility, and background/foreground behavior.
 
 ## [0.10.1] - Unreleased

@@ -1,10 +1,11 @@
-import { createContext, useContext, useState, type PropsWithChildren } from 'react';
+import { createContext, useContext, useRef, useState, type PropsWithChildren } from 'react';
 
 import type { DirectoryVisibleFields } from '@/components/directory-onboarding-modal';
 import { student } from '@/data/student';
 import {
   fetchStudentProfile,
   updateDirectoryPreferenceApi,
+  type StudentProfile,
 } from '@/services/student-api';
 
 export type AuthUser = {
@@ -35,7 +36,6 @@ export type AuthContextType = {
   signOut: () => void;
   setAppMounted: (mounted: boolean) => void;
   showDirectoryPrompt: boolean;
-  dismissDirectoryPrompt: () => void;
   updateDirectoryPreferences: (
     directoryOptIn: boolean,
     directoryVisibleFields: DirectoryVisibleFields
@@ -59,6 +59,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [isAppMounted, setIsAppMounted] = useState(false);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [showDirectoryPrompt, setShowDirectoryPrompt] = useState(false);
+  // Scope asynchronous profile work to one sign-in so old responses cannot change another account.
+  const sessionRevision = useRef(0);
+  const directoryPreferencesSaved = useRef(false);
+  const profileRequest = useRef<Promise<StudentProfile> | null>(null);
 
   const signIn = (username: string, password: string): boolean => {
     // Validates that both fields have input, regardless of their contents
@@ -92,6 +96,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
     const suffix = String(Math.abs(hash % 90000) + 10000).padStart(5, '0');
     const provisionalId = `24${suffix}`;
+    const revision = ++sessionRevision.current;
+    directoryPreferencesSaved.current = false;
 
     setUser({
       id: provisionalId,
@@ -113,10 +119,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     setIsAuthenticated(true);
     setIsAppMounted(true);
+    // Present the private-by-default choice with the signed-in app, even when profile loading stalls.
+    // Once shown, only saving the current choice completes the prompt; profile hydration cannot close it.
+    setShowDirectoryPrompt(true);
 
     // Asynchronously synchronize student profile and FERPA preferences with backend (database-authoritative)
-    fetchStudentProfile(trimmedUser)
+    profileRequest.current = fetchStudentProfile(trimmedUser);
+    profileRequest.current
       .then((profile) => {
+        if (revision !== sessionRevision.current) return;
         setUser((prev) => {
           if (!prev) return null;
           return {
@@ -133,25 +144,28 @@ export function AuthProvider({ children }: PropsWithChildren) {
             standing: profile.standing || prev.standing,
             major: profile.major || prev.major,
             minor: profile.minor || prev.minor,
-            directoryOptIn: profile.directoryOptIn,
-            directoryPrompted: profile.directoryPrompted,
-            directoryVisibleFields: profile.directoryVisibleFields,
+            // A response started before Save must not overwrite the student's newer choice.
+            ...(directoryPreferencesSaved.current ? {} : {
+              directoryOptIn: profile.directoryOptIn,
+              directoryPrompted: profile.directoryPrompted,
+              directoryVisibleFields: profile.directoryVisibleFields,
+            }),
           };
         });
 
-        // If student has not yet confirmed FERPA directory preferences, present dialog
-        if (!profile.directoryPrompted) {
-          setShowDirectoryPrompt(true);
-        }
+        // directoryPrompted describes saved server history, not completion of this visible dialog.
+        // Leave visibility unchanged so a late response cannot dismiss an unfinished choice.
       })
       .catch(() => {
-        // Safe offline resilience
+        // Keep the existing private-by-default prompt available when profile loading fails.
       });
 
     return true;
   };
 
   const signOut = () => {
+    sessionRevision.current++;
+    profileRequest.current = null;
     setIsAuthenticated(false);
     setIsAppMounted(false);
     setUser(null);
@@ -162,6 +176,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
     directoryOptIn: boolean,
     directoryVisibleFields: DirectoryVisibleFields
   ): Promise<boolean> => {
+    if (!user) return false;
+    const revision = sessionRevision.current;
+    const pendingProfile = profileRequest.current;
+    directoryPreferencesSaved.current = true;
     // Optimistically update local user state
     setUser((prev) => {
       if (!prev) return null;
@@ -175,7 +193,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setShowDirectoryPrompt(false);
 
     try {
-      const studentId = user?.id || user?.studentId || student.id;
+      // The dialog can now open before the profile arrives. Wait for its database identity
+      // before synchronizing, while closing the dialog immediately for offline usability.
+      const profile = await pendingProfile?.catch(() => null);
+      if (revision !== sessionRevision.current) return false;
+      const studentId = profile?.id || user.id || user.studentId || student.id;
       await updateDirectoryPreferenceApi({
         studentId,
         directoryOptIn,
@@ -188,10 +210,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return true;
   };
 
-  const dismissDirectoryPrompt = () => {
-    setShowDirectoryPrompt(false);
-  };
-
   return (
     <AuthContext.Provider
       value={{
@@ -202,7 +220,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
         signOut,
         setAppMounted: setIsAppMounted,
         showDirectoryPrompt,
-        dismissDirectoryPrompt,
         updateDirectoryPreferences,
       }}>
       {children}
