@@ -3,8 +3,7 @@
  *
  * ARCHITECTURAL CONTEXT & SPRINT 1 SLO (SC2):
  * Verifies that the client correctly adapts Supabase PostgreSQL rows into
- * first-class `Post` view models, and enforces offline resilience fallback to
- * seed data (`defaultPosts` & `CALVIN_EVENTS_SEED`) whenever the backend is offline.
+ * first-class `Post` view models, preserving cached API data without injecting demo posts.
  */
 
 import test from 'node:test';
@@ -109,16 +108,9 @@ test('Posts Database Adapter & API Service Invariants', async (t) => {
     assert.ok(feedCategories.includes(post.category));
   });
 
-  await t.test('guarantees offline resilience and returns fallback seed posts when backend is offline', async () => {
-    // Calling fetchFeedPosts when no mock/local server is running triggers the graceful fallback
+  await t.test('offline requests return an empty feed when no API cache exists', async () => {
     const posts = await fetchFeedPosts();
-
-    assert.ok(Array.isArray(posts));
-    assert.ok(posts.length > 0, 'Must never return empty or throw on network error');
-
-    // Verify posts include campus seed data
-    const hasCalvinEvent = posts.some((p) => p.clubId === 'calvin-university' || p.campusWide);
-    assert.ok(hasCalvinEvent, 'Fallback must incorporate isolated seed dataset');
+    assert.deepEqual(posts, []);
   });
 
   await t.test('createPostApi and deletePostApi handle network disconnect without throwing unhandled exceptions', async () => {
@@ -131,7 +123,7 @@ test('Posts Database Adapter & API Service Invariants', async (t) => {
       authorStudentId: '00000000-0000-0000-0000-000000000042',
     });
 
-    // In offline mode, createPostApi returns null so client keeps optimistic post
+    // In offline mode, createPostApi returns null so the composer keeps its draft
     assert.equal(result, null);
 
     const deleted = await deletePostApi('non-existent-uuid');

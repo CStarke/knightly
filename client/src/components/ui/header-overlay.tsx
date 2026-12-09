@@ -61,7 +61,8 @@ export function HeaderOverlay({ header, children, fadeOnScroll = true, scrollKey
         opacity.value = next.opacity;
       }
     },
-    [fadeOnScroll]
+    // Native worklets track captured values automatically; explicit dependencies are web-only.
+    Platform.OS === 'web' ? [fadeOnScroll] : undefined
   );
 
   const animatedStyle = useAnimatedStyle(() => ({

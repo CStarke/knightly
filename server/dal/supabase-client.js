@@ -15,10 +15,31 @@ require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 require('dotenv').config();
 
-// Fallback configuration for local development / testing
-const SUPABASE_URL = process.env.SUPABASE_URL || 'http://127.0.0.1:54321';
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'eyJh...mock-anon-key';
+const { SUPABASE_URL, SUPABASE_ANON_KEY } = process.env;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || SUPABASE_ANON_KEY;
+
+/**
+ * Checks whether the backend has the required Supabase project settings.
+ * @returns {string | null} Setup instructions when a required setting is missing or still an example value.
+ */
+function getSupabaseConfigError() {
+  if (!SUPABASE_URL?.trim() || SUPABASE_URL === 'https://your-project-ref.supabase.co'
+    || !SUPABASE_ANON_KEY?.trim() || SUPABASE_ANON_KEY === 'your-anon-public-key'
+    || SUPABASE_SERVICE_ROLE_KEY === 'your-service-role-secret-key') {
+    return 'Configure Supabase in server/.env using server/.env.example and restart the server.';
+  }
+  return null;
+}
+
+function requireSupabaseConfig() {
+  // Missing settings must fail locally so the SDK cannot send requests to an unintended default.
+  const message = getSupabaseConfigError();
+  if (message) {
+    const error = new Error(message);
+    error.code = 'SUPABASE_NOT_CONFIGURED';
+    throw error;
+  }
+}
 
 // Global singleton client for server-level operations
 let defaultClient = null;
@@ -31,6 +52,7 @@ let defaultClient = null;
 function getDefaultClient() {
   // Step 1: Return cached client if already initialized
   if (!defaultClient) {
+    requireSupabaseConfig();
     // Step 2: Initialize Supabase client with connection pooling and auto-refresh disabled for server environments
     defaultClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
       auth: {
@@ -58,6 +80,7 @@ function getScopedClient(accessToken) {
 
   // Step 2: Clean Bearer prefix if present
   const cleanToken = accessToken.replace(/^Bearer\s+/i, '').trim();
+  requireSupabaseConfig();
 
   // Step 3: Instantiate client with student's JWT injected in global auth headers
   return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -74,6 +97,7 @@ function getScopedClient(accessToken) {
 }
 
 module.exports = {
+  getSupabaseConfigError,
   getDefaultClient,
   getScopedClient,
 };

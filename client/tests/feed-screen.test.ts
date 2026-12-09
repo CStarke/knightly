@@ -1,9 +1,10 @@
+import { posts } from './fixtures/feed-posts';
 import assert from 'node:assert/strict';
 import Module from 'node:module';
 import { test, mock } from 'node:test';
 import type { ReactElement } from 'react';
 
-import { posts, type Post } from '@/data/feed';
+import { type Post } from '@/data/feed';
 
 // Exercise the actual screen and its control callbacks without requiring a native renderer.
 // Native views and context providers are boundaries; the filtering implementation stays real.

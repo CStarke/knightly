@@ -6,7 +6,7 @@
  * and event invitations from university departments and registered student organizations.
  *
  * This context manages the live stream of posts, coordinating between:
- * 1. The initial static feed seed data (`defaultPosts`).
+ * 1. API posts and cached API records available during network failures.
  * 2. Newly authored posts published by student leaders in the `Create Post` composer.
  * 3. Follow state synchronization (ensuring published posts appear in the user's Following feed).
  * 4. Account-scoped saved posts bookmarking with O(1) Set lookups and local persistence.
@@ -14,12 +14,11 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { posts as defaultPosts, sortPostsByDate, type Post, type FeedCategory } from '@/data/feed';
+import { sortPostsByDate, type Post } from '@/data/feed';
 import { useClubFollow } from '@/context/club-follow-context';
 import { AuthContext } from '@/context/auth-context';
 import type { Club } from '@/data/clubs';
-import { CALVIN_EVENTS_SEED } from '@/data/calvin-events-seed';
-import { adaptCalvinEventToPost } from '@/utils/calvin-event-adapter';
+import { loadCachedFeedPosts, persistCachedFeedPosts } from '@/services/feed-cache';
 
 import { cancelPostApi } from '@/services/post-cancel-api';
 import { editPostApi, type PostTextChanges } from '@/services/post-edit-api';
@@ -36,7 +35,7 @@ export type CreatePostInput = {
 
 type FeedContextType = {
   posts: Post[];
-  createPost: (input: CreatePostInput) => Post;
+  createPost: (input: CreatePostInput) => Promise<Post>;
   deletePost: (id: string) => Promise<void>;
   cancelPost: (id: string) => Promise<void>;
   editPost: (id: string, changes: PostTextChanges) => Promise<void>;
@@ -129,43 +128,6 @@ export function persistSavedPostIds(
   }
 }
 
-const LOCAL_AUTHORED_POSTS_KEY = 'knightly_local_authored_posts';
-
-export function loadLocalAuthoredPosts(): Post[] {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      const raw = window.localStorage.getItem(LOCAL_AUTHORED_POSTS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {}
-  }
-  return [];
-}
-
-export function persistLocalAuthoredPosts(posts: Post[]): void {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem(LOCAL_AUTHORED_POSTS_KEY, JSON.stringify(posts));
-    } catch {}
-  }
-}
-
-function getInitialPosts(): Post[] {
-  // Step 1: Record current wall-clock epoch timestamp
-  const now = Date.now();
-  // Step 2: Load locally authored posts from persistent storage (survives app reloads)
-  const localAuthored = loadLocalAuthoredPosts();
-  // Step 3: Adapt isolated offline seed events from Calvin website
-  const calvinSeedPosts = CALVIN_EVENTS_SEED.slice(0, 15).map((e, idx) =>
-    adaptCalvinEventToPost(e, now - (idx + 1) * 1800 * 1000)
-  );
-  // Step 4: Combine local authored flyers with seed posts
-  const combined = [...localAuthored, ...defaultPosts, ...calvinSeedPosts];
-  return sortPostsByDate(combined);
-}
-
 export function FeedProvider({ children }: { children: React.ReactNode }) {
   const auth = useContext(AuthContext);
   const user = auth?.user ?? null;
@@ -175,7 +137,7 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
 
   // A successful post mutation invalidates older in-flight refresh snapshots.
   const postMutationRevision = useRef(0);
-  const [feedPosts, setFeedPosts] = useState<Post[]>(getInitialPosts);
+  const [feedPosts, setFeedPosts] = useState<Post[]>(loadCachedFeedPosts);
   // Maintain saved post IDs in a Set for guaranteed O(1) constant-time membership lookups
   // during fast 60fps scrolling (matching the ClubFollowContext architectural invariant).
   const [savedIds, setSavedIds] = useState<Set<string>>(() => {
@@ -219,15 +181,19 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
   const { isFollowing, toggleFollow } = useClubFollow();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Only cached API records and successful API responses enter feedPosts.
+  // Persist the full feed so browsing still works after an offline reload.
+  useEffect(() => {
+    persistCachedFeedPosts(feedPosts);
+  }, [feedPosts]);
 
   /**
    * Refreshes the feed by querying fresh posts from the backend API.
    *
-   * WHY PRESERVING LOCAL ONLY POSTS:
-   * Newly published posts created during this session (`p-local-*`) survive refreshes
-   * while fresh updates from Supabase are synchronized seamlessly.
+   * Successful API snapshots replace cached data, including empty responses.
    *
    * OFFLINE RESILIENCE:
    * Wrapped in try/catch to ensure the app never crashes when the server is unreachable.
@@ -241,11 +207,8 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
         setError(result.errorMessage || 'Unable to connect to campus network');
       } else {
         setError(null);
-        if (revision === postMutationRevision.current && result.posts && result.posts.length > 0) {
-          setFeedPosts((prev) => {
-            const localOnly = prev.filter((p) => p.id.startsWith('p-local-'));
-            return sortPostsByDate([...localOnly, ...result.posts]);
-          });
+        if (revision === postMutationRevision.current) {
+          setFeedPosts(sortPostsByDate(result.posts));
         }
       }
     } catch (err: any) {
@@ -267,9 +230,7 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
     setError(null);
   }, []);
 
-  // SPRINT 1 SLO DIRECTIVE (SC2):
-  // Asynchronously retrieve fresh events from the server REST API (/api/events),
-  // merging with local state while preserving the offline seed data fallback.
+  // Load the unified posts API on mount; cached API records remain visible on errors.
   useEffect(() => {
     let mounted = true;
     const revision = postMutationRevision.current;
@@ -281,11 +242,8 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
         setError(result.errorMessage || 'Unable to connect to campus network');
       } else {
         setError(null);
-        if (revision === postMutationRevision.current && result.posts !== feedPosts && result.posts.length > 0) {
-          setFeedPosts((prev) => {
-            const localOnly = prev.filter((p) => p.id.startsWith('p-local-'));
-            return sortPostsByDate([...localOnly, ...result.posts]);
-          });
+        if (revision === postMutationRevision.current) {
+          setFeedPosts(sortPostsByDate(result.posts));
         }
       }
     }).catch((err: any) => {
@@ -300,100 +258,44 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   /**
-   * Publishes a new event flyer or announcement.
-   *
-   * BACKEND INTEGRATION DIRECTIVE (SERVER-AUTHORITATIVE TIMESTAMPS):
-   * In this local client demo state, `postedAt` and `createdAt` are generated from the device's
-   * current wall-clock (`Date.now()`). When integrating the production backend API, the post
-   * creation timestamp MUST be generated and assigned by the server (e.g. database `DEFAULT NOW()`
-   * or server epoch timestamp) and returned in the API response. Relying on the server's authoritative
-   * clock protects feed chronology and prevents users from altering personal device dates/times
-   * to manipulate feed ordering or bypass publishing schedules.
-   *
-   * WHY SORTING BY DATE:
-   * Campus social feeds are reverse-chronological. Sorting ensures newly authored posts
-   * and any scheduled posts appear in strictly descending order (newest at the top).
-   *
-   * WHY AUTO-FOLLOW ON PUBLISH:
-   * When a club leader publishes on behalf of their organization, they expect that post to
-   * show up when filtering by "Following". Automatically following the organization guarantees
-   * consistent feed visibility.
+   * Publishes through the API before adding a card or reporting success.
+   * Server UUIDs and publication timestamps remain authoritative; failed requests keep the draft.
+   * @param input - Club identity and composer content, without client creation timestamps.
+   * @returns The server-confirmed post, sorted into the feed newest-first.
    */
   const createPost = useCallback(
-    (input: CreatePostInput): Post => {
+    async (input: CreatePostInput): Promise<Post> => {
       const { club, title, description, image, when, where } = input;
-      // Step 1: Capture current timestamp for unique post identity and publication time
-      const now = Date.now();
-
-      // Step 2: Construct the Post object with sanitized title, description, logistics, and branding
-      const newPost: Post = {
-        id: `p-local-${now}`,
+      // Step 1: Send the draft and await the server-assigned identity and timestamps.
+      const serverPost = await createPostApi({
         clubId: club.id,
-        org: club.name,
-        mark: club.mark,
-        category: club.category as FeedCategory,
-        postedAt: new Date(now).toISOString(),
-        createdAt: now,
-        monotonicCreatedAt: typeof performance !== 'undefined' ? performance.now() : undefined,
-        headline: title.trim(),
-        body: description.trim(),
-        when: when?.trim() ? when.trim() : undefined,
-        where: where?.trim() ? where.trim() : undefined,
-        image: image?.trim() ? image.trim() : undefined,
-        followed: true,
-        campusWide: Boolean(club.isDepartment),
-        colors: club.colors,
-        sf: club.sf,
-        md: club.md,
-      };
-
-      // Step 3: Automatically follow the organization if not already followed
-      if (!isFollowing(club.id)) {
-        toggleFollow(club.id);
-      }
-
-      // Step 4: Persist locally authored flyer to storage immediately (survives offline reloads)
-      const currentLocals = loadLocalAuthoredPosts();
-      persistLocalAuthoredPosts([newPost, ...currentLocals.filter((p) => p.id !== newPost.id)]);
-
-      // Step 5: Insert the post into feed state optimistically to maintain instant UI responsiveness
-      setFeedPosts((prev) => sortPostsByDate([newPost, ...prev]));
-
-      // Step 6: Asynchronously persist flyer to Supabase database via backend REST API
-      const authorStudentId = user?.id || user?.studentId || '';
-      createPostApi({
-        clubId: club.id,
-        authorStudentId,
+        authorStudentId: user?.id || user?.studentId || '',
         orgName: club.name,
         mark: club.mark,
         headline: title.trim(),
         body: description.trim(),
         category: club.category,
-        whenText: when?.trim() ? when.trim() : undefined,
-        whereText: where?.trim() ? where.trim() : undefined,
-        imageUrl: image?.trim() ? image.trim() : undefined,
+        whenText: when?.trim() || undefined,
+        whereText: where?.trim() || undefined,
+        imageUrl: image?.trim() || undefined,
         campusWide: Boolean(club.isDepartment),
-      }).then((serverPost) => {
-        if (serverPost) {
-          // Replace optimistic local post with server-authoritative record (UUID, server timestamps)
-          setFeedPosts((prev) =>
-            sortPostsByDate(prev.map((p) => (p.id === newPost.id ? serverPost : p)))
-          );
-          // Update persistent local cache with server UUID
-          const updatedLocals = loadLocalAuthoredPosts().map((p) =>
-            p.id === newPost.id ? serverPost : p
-          );
-          persistLocalAuthoredPosts(updatedLocals);
-        }
       });
+      if (!serverPost) throw new Error('Unable to publish the post. Check your connection and try again.');
 
-      // Step 6: Return newly created post to the caller
-      return newPost;
+      // Step 2: Protect the confirmed write from older refreshes and cache it through feed state.
+      postMutationRevision.current += 1;
+      setFeedPosts(previous => sortPostsByDate([
+        serverPost, ...previous.filter(post => post.id !== serverPost.id),
+      ]));
+
+      // Step 3: Follow the organization only after publishing succeeds.
+      if (!isFollowing(club.id)) toggleFollow(club.id);
+      return serverPost;
     },
     [isFollowing, toggleFollow, user]
   );
 
-  /** Save first, then update all feed/saved views and the existing local cache. */
+  /** Save first, then update all feed/saved views and the API cache. */
   const editPost = useCallback(async (id: string, changes: PostTextChanges) => {
     const studentId = user?.id || user?.studentId;
     if (!studentId) throw new Error('Sign in before editing a post.');
@@ -403,12 +305,9 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
     setFeedPosts((previous) => previous.map((post) =>
       post.id === id ? { ...updated, isCancelled: post.isCancelled || updated.isCancelled } : post
     ));
-    persistLocalAuthoredPosts(loadLocalAuthoredPosts().map((post) =>
-      post.id === id ? { ...updated, isCancelled: post.isCancelled || updated.isCancelled } : post
-    ));
   }, [user]);
 
-  /** Confirm server cancellation before marking cards and cached authored posts. */
+  /** Confirm server cancellation before marking cards and cached API posts. */
   const cancelPost = useCallback(async (id: string) => {
     const studentId = user?.id || user?.studentId;
     if (!studentId) throw new Error('Sign in before canceling a post.');
@@ -416,9 +315,6 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
     postMutationRevision.current += 1;
     // Merge only the cancellation flag so a concurrent text edit is preserved.
     setFeedPosts((previous) => previous.map((post) =>
-      post.id === id ? { ...post, isCancelled: true } : post
-    ));
-    persistLocalAuthoredPosts(loadLocalAuthoredPosts().map((post) =>
       post.id === id ? { ...post, isCancelled: true } : post
     ));
   }, [user]);
@@ -433,7 +329,6 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
     // Invalidate older refreshes so they cannot reinsert the deleted card.
     postMutationRevision.current += 1;
     setFeedPosts((previous) => previous.filter((post) => post.id !== id));
-    persistLocalAuthoredPosts(loadLocalAuthoredPosts().filter((post) => post.id !== id));
     persistSavedPostIds(user, loadSavedPostIds(user).filter((savedId) => savedId !== id));
     // A user may sign out during the request. Only alter the originating account's saved list.
     if (savedAccountKeyRef.current === savedAccountKey) {

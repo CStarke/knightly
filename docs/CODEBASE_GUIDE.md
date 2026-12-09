@@ -195,7 +195,7 @@ Relative timestamps use `useRelativeClock()` and one shared clock. Timestamp and
 
 ## 9. Feed data and filtering
 
-[data/feed.ts](../client/src/data/feed.ts) defines `Post`, sample posts, and central feed helpers:
+[data/feed.ts](../client/src/data/feed.ts) defines `Post`, the category taxonomy, and central feed helpers. Sample announcements are isolated in `client/tests/fixtures/feed-posts.ts`:
 
 | Helper | Purpose |
 | --- | --- |
@@ -207,24 +207,24 @@ Relative timestamps use `useRelativeClock()` and one shared clock. Timestamp and
 | `resolveFeedColumnCount()` | Chooses responsive columns |
 | `filterFeedPosts()` | Combines scope, categories, query, saved IDs |
 
-A `Post` contains identity, organization, category, publication time, headline/body, optional logistics/image, followed/campus-wide flags, and optional branding. `postedAt` is a string; optional `createdAt` is epoch milliseconds. Optimistic posts can carry a monotonic session timestamp.
+A `Post` contains identity, organization, category, publication time, headline/body, optional logistics/image, followed/campus-wide flags, and optional branding. `postedAt` is a string; optional `createdAt` is epoch milliseconds. API records retain their original publication timestamps when cached.
 
 The fixed taxonomy is **Academics, Athletics, Career, Culture, Faith, Gaming, Music, Official, Outdoors, Service, Social, The Arts, Wellness**. Client types and server mapping must agree; never add a category in only one layer.
 
 ## 10. Feed state and publishing
 
-[feed-context.tsx](../client/src/context/feed-context.tsx) exposes `useFeed()` and coordinates posts, bookmarks, locally authored records, and the unified posts API.
+[feed-context.tsx](../client/src/context/feed-context.tsx) exposes `useFeed()` and coordinates API posts, bookmarks, the API feed cache, and publishing.
 
-1. Initial state combines browser-cached authored posts, built-in sample posts, and the first 15 adapted Calvin seed events.
-2. The provider calls `fetchFeedPosts()` in `posts-api.ts` to read `/api/posts`. This is the main live feed path; it no longer calls `fetchCampusEvents()` directly.
-3. Successful refresh retains pending `p-local-` records and replaces the other feed records with database posts. Offline fallback returns the existing array to avoid rearranging/re-timestamping visible cards.
-4. `createPost()` trims input, builds an optimistic post, follows its organization if needed, caches an authored copy where browser storage exists, and inserts it immediately.
-5. `createPostApi()` sends content and author identity without client creation timestamps. A successful response replaces optimistic identity/timestamps in state and cache.
-6. `deletePost()` removes the local record and sends a backend delete request.
+1. Initial state loads cached API posts, or starts empty. Demo announcements live exclusively in test fixtures; bundled Calvin seed events are not inserted into the feed.
+2. The provider calls `fetchFeedPostsDetailed()` in `posts-api.ts` to read `/api/posts`. This is the main live feed path; it does not call `fetchCampusEvents()` directly.
+3. Successful refresh replaces and caches the API snapshot, including an empty result. Request failures keep existing cached posts and their original timestamps, with an error and retry action.
+4. `createPost()` trims input and waits for API confirmation before inserting or caching a post and following its organization. Failed publishing preserves the composer draft.
+5. `createPostApi()` sends content and author identity without client creation timestamps. Only the returned server record enters the feed.
+6. Edit, cancellation, and deletion update displayed and cached records after the backend confirms the operation. Older in-flight refreshes cannot overwrite confirmed mutations.
 
-Optimistic timestamps support immediate/offline display. **Persisted publication timestamps come from the server**; server publishing ignores client creation dates. Offline creation attempts a network write at creation time; there is no general durable retry queue.
+**Publication timestamps come from the server**; server publishing ignores client creation dates. Offline browsing uses cached API records. Publishing requires a successful request; there is no general durable retry queue.
 
-Saved IDs use account-scoped browser storage, an in-memory cache, and `Set` lookups. `favoritePosts`, `toggleFavorite`, and `isFavorite` remain compatibility aliases. The authored-post cache uses a separate shared browser key; it is not account-scoped native durable storage.
+Saved IDs use account-scoped browser storage, an in-memory cache, and `Set` lookups. `favoritePosts`, `toggleFavorite`, and `isFavorite` remain compatibility aliases. The feed cache uses `knightly_api_posts_v1` in browser storage and an in-session memory fallback on native. Legacy authored caches migrate only server UUID records, excluding local drafts and demo/seed IDs.
 
 ## 11. Calvin events pipeline
 

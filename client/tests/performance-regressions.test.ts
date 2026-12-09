@@ -1,9 +1,10 @@
+import { posts } from './fixtures/feed-posts';
 import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import { createSharedClock } from '@/utils/shared-clock';
 import { createTimedFetch } from '@/services/timed-fetch';
 import { fetchFeedPosts } from '@/services/posts-api';
-import { posts } from '@/data/feed';
+
 
 test('a hundred timestamp subscribers share one timer and release it after the last unmount', () => {
   let schedules = 0;

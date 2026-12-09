@@ -1,3 +1,4 @@
+import { posts, followedOrgs } from './fixtures/feed-posts';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -7,7 +8,7 @@ import {
   FOLLOWING_FEED_SEARCH_PLACEHOLDER,
   getFeedSearchPlaceholder,
 } from '@/components/feed-controls';
-import { feedCategories, filterFeedPosts, followedOrgs, posts, resolveFeedColumnCount, searchPosts, getPostsByClubId, type FeedCategory, type Post } from '@/data/feed';
+import { feedCategories, filterFeedPosts, resolveFeedColumnCount, searchPosts, getPostsByClubId, type FeedCategory, type Post } from '@/data/feed';
 import { formatRelativeTime } from '@/utils/date-format';
 import { distributeIntoRows } from '@/utils/chip-layout';
 import { adaptCalvinEventToPost } from '@/utils/calvin-event-adapter';
@@ -279,7 +280,7 @@ describe('Knightly Feed & Clubs Domain', () => {
   // ==========================================================================
   describe('Feed Search & Query Matching', () => {
     it('returns all posts when search query is empty and category is All', () => {
-      const all = searchPosts('', 'All');
+      const all = searchPosts('', 'All', posts);
       assert.strictEqual(all.length, posts.length);
     });
 
@@ -295,36 +296,36 @@ describe('Knightly Feed & Clubs Domain', () => {
     });
 
     it('searches posts matching venue / location in "where" field', () => {
-      const covenant = searchPosts('Covenant Fine Arts', 'All');
+      const covenant = searchPosts('Covenant Fine Arts', 'All', posts);
       assert.ok(covenant.length >= 1);
       assert.ok(covenant.some((p) => p.where?.includes('Covenant')));
     });
 
     it('searches posts matching organizing body name', () => {
-      const saPosts = searchPosts('Student Activities', 'All');
+      const saPosts = searchPosts('Student Activities', 'All', posts);
       assert.ok(saPosts.length >= 1);
       assert.ok(saPosts.some((p) => p.org === 'Student Activities'));
     });
 
     it('combines category filtering with text search query', () => {
-      const musicMatches = searchPosts('Covenant', 'Music');
+      const musicMatches = searchPosts('Covenant', 'Music', posts);
       assert.ok(musicMatches.length >= 1);
       for (const m of musicMatches) {
         assert.strictEqual(m.category, 'Music');
       }
 
-      const athleticsMatches = searchPosts('Covenant', 'Athletics');
+      const athleticsMatches = searchPosts('Covenant', 'Athletics', posts);
       assert.strictEqual(athleticsMatches.length, 0);
     });
 
     it('handles search queries with surrounding whitespace and mixed case', () => {
-      const padded = searchPosts('   ARENA   ', 'All');
+      const padded = searchPosts('   ARENA   ', 'All', posts);
       assert.ok(padded.length >= 1);
       assert.ok(padded.some((p) => p.where?.includes('Van Noord Arena')));
     });
 
     it('returns empty array when search query matches no post', () => {
-      const empty = searchPosts('NonExistentTermXYZ12345', 'All');
+      const empty = searchPosts('NonExistentTermXYZ12345', 'All', posts);
       assert.strictEqual(empty.length, 0);
     });
 
@@ -645,15 +646,15 @@ describe('Knightly Feed & Clubs Domain', () => {
     });
 
     it('retrieves all posts created by a specific club', () => {
-      const acmPosts = getPostsByClubId('acm');
+      const acmPosts = getPostsByClubId('acm', posts);
       for (const p of acmPosts) {
         assert.strictEqual(p.clubId, 'acm');
       }
     });
 
     it('returns empty array when getPostsByClubId is called with non-existent or empty club id', () => {
-      assert.deepStrictEqual(getPostsByClubId('nonexistent-club'), []);
-      assert.deepStrictEqual(getPostsByClubId(''), []);
+      assert.deepStrictEqual(getPostsByClubId('nonexistent-club', posts), []);
+      assert.deepStrictEqual(getPostsByClubId('', posts), []);
     });
   });
 
@@ -828,7 +829,7 @@ describe('Knightly Feed & Clubs Domain', () => {
       const metachars = ['*', '+', '?', '^', '$', '|', '[', ']', '(', ')', '{', '}', '\\'];
       for (const char of metachars) {
         assert.doesNotThrow(() => {
-          searchPosts(`test${char}query`, 'All');
+          searchPosts(`test${char}query`, 'All', posts);
         });
       }
     });
