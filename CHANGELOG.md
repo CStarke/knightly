@@ -5,6 +5,13 @@ All notable changes to the Knightly application will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to semantic application versioning defined in `AGENTS.md`.
 
+## [0.11.1] - Unreleased
+
+### Fixed
+
+- Restyle the feed's Clear filters pill as a soft gold capsule with a gold reset badge, using theme tokens for light and dark modes instead of a red cancel icon. The Feed screen now uses the shared `FeedClearPill` template rather than its own inline copy.
+- Clear filters now also resets the top Following / All Campus / Saved toggle to All Campus, in addition to the search text and category.
+
 ## [0.11.0] - Unreleased
 
 ### Changed

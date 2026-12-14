@@ -912,6 +912,37 @@ describe('Knightly Feed & Clubs Domain', () => {
       assert.ok(!webSource.includes('<SearchField'));
     });
 
+    it('verifies Feed screen reuses FeedClearPill and its reset returns scope to "All Campus"', () => {
+      const screenPath = path.resolve(__dirname, '../src/app/(tabs)/index.tsx');
+      const screenSource = fs.readFileSync(screenPath, 'utf-8');
+
+      // Step 1: The live Feed screen must render the shared template, not an inline pill.
+      assert.ok(screenSource.includes('<FeedClearPill'));
+      assert.ok(!screenSource.includes('styles.resetPill'));
+
+      // Step 2: The reset handler must widen the audience toggle back to "All Campus".
+      const handlerMatch = screenSource.match(/const handleClear = \(\) => \{([\s\S]*?)\};/);
+      assert.ok(handlerMatch, 'Feed screen must define handleClear');
+      assert.ok(handlerMatch[1].includes('setScope("All Campus")'));
+
+      // Step 3: The mobile view's reset must behave identically.
+      const mobileSource = fs.readFileSync(
+        path.resolve(__dirname, '../src/components/feed-mobile-view.tsx'),
+        'utf-8'
+      );
+      assert.ok(mobileSource.includes('setMobileScope("All Campus")'));
+    });
+
+    it('verifies FeedClearPill uses theme tokens instead of hardcoded red tones', () => {
+      const controlsSource = fs.readFileSync(
+        path.resolve(__dirname, '../src/components/feed-controls.tsx'),
+        'utf-8'
+      );
+      // WHY: Theme tokens keep the pill legible in light and dark modes (theme invariant).
+      assert.ok(controlsSource.includes('theme.accentSoft'));
+      assert.ok(!controlsSource.includes('rgba(194, 0, 47'));
+    });
+
     it('verifies ClubsDirectoryView delegates empty state to FeedEmptyState and uses evenGrid', () => {
       const clubsPath = path.resolve(__dirname, '../src/components/clubs-directory-view.tsx');
       const clubsSource = fs.readFileSync(clubsPath, 'utf-8');

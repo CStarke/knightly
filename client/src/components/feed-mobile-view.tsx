@@ -120,9 +120,12 @@ export function FeedMobileView() {
     (mobileScope !== "Following" && query.trim().length > 0) ||
     (mobileCategories.size > 0 && !mobileCategories.has("All"));
 
+  // Full reset: clears search + categories and returns the top toggle to
+  // "All Campus" (the widest, unfiltered view), matching the Feed screen.
   const handleClear = () => {
     setQuery("");
     setMobileCategories(new Set(["All"]));
+    setMobileScope("All Campus");
   };
 
   // List Header Component
