@@ -33,6 +33,7 @@ test('FeedProvider uses API cache, authoritative empty results and confirmed pub
       fetchFeedPostsDetailed: () => fetcher(),
       createPostApi: () => new Promise<Post | null>(resolve => { finishCreate = resolve; }),
       deletePostApi: async () => true,
+      deletePostApiDetailed: async () => ({ deleted: true }),
     }],
     ['react', {
       ...React,

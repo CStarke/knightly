@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cancelPostApi } from '@/services/post-cancel-api';
+import { cancelPostApi, restorePostApi } from '@/services/post-cancel-api';
 import { adaptDatabasePostToClientPost } from '@/utils/post-database-adapter';
 
 const row = {
@@ -48,4 +48,39 @@ test('offline, forbidden and invalid cancellation responses reject', async () =>
   } finally {
     globalThis.fetch = previousFetch;
   }
+});
+
+test('restore request sends identity and verifies the post is active again', async () => {
+  const previousFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url, options) => {
+      assert.ok(String(url).endsWith(`/posts/${row.id}/restore`));
+      assert.equal(options?.method, 'PATCH');
+      assert.deepEqual(JSON.parse(String(options?.body)), { studentId: 'leader' });
+      return new Response(JSON.stringify({ ...row, is_cancelled: false }), { status: 200 });
+    };
+    const restored = await restorePostApi(row.id, 'leader');
+    assert.equal(restored.isCancelled, false);
+    assert.equal(restored.headline, row.headline);
+  } finally { globalThis.fetch = previousFetch; }
+});
+
+test('restore surfaces server errors and rejects a still-canceled response', async () => {
+  const previousFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: 'You must be a leader of this post’s club.' }), { status: 403 });
+    await assert.rejects(restorePostApi(row.id, 'leader'), /must be a leader/);
+    globalThis.fetch = async () => new Response(JSON.stringify({ ...row, is_cancelled: true }), { status: 200 });
+    await assert.rejects(restorePostApi(row.id, 'leader'), /invalid restore result/);
+    globalThis.fetch = async () => new Response('{}', { status: 200 });
+    await assert.rejects(restorePostApi(row.id, 'leader'), /invalid restore result/);
+  } finally { globalThis.fetch = previousFetch; }
+});
+
+test('restore explains an outdated backend that lacks the endpoint', async () => {
+  const previousFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response('<pre>Cannot PATCH /api/posts/x/restore</pre>', { status: 404 });
+    await assert.rejects(restorePostApi(row.id, 'leader'), /server is out of date/);
+  } finally { globalThis.fetch = previousFetch; }
 });

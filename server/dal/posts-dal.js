@@ -342,43 +342,27 @@ async function cancelPost(id, clubId, client = getDefaultClient()) {
 }
 
 /**
- * Applies validated text edits to a still-published post in the verified club.
- * Returning null lets the service report deletion/status changes during a request.
+ * Restores (un-cancels) a still-published club post. Setting false repeatedly is idempotent.
+ * Mirrors `cancelPost`: only the flag changes, and the same ownership/publication
+ * filters stop a concurrent move to another club or status from being overwritten.
  */
-async function updatePost(id, clubId, changes, client = getDefaultClient()) {
+async function restorePost(id, clubId, client = getDefaultClient()) {
   const { data, error } = await client
     .from('posts')
-    .update(changes)
+    .update({ is_cancelled: false })
     .eq('id', id)
     .eq('club_id', clubId)
     .eq('source', 'club')
     .eq('status', 'published')
     .select()
     .maybeSingle();
-  if (error) throw new Error(`[posts-dal.updatePost] Failed: ${error.message}`);
-  return data;
-}
-
-/**
- * Cancels a still-published club post. Setting true repeatedly is idempotent.
- * The existing row, publication timestamps and saved-post relationships are retained.
- */
-async function cancelPost(id, clubId, client = getDefaultClient()) {
-  const { data, error } = await client
-    .from('posts')
-    .update({ is_cancelled: true })
-    .eq('id', id)
-    .eq('club_id', clubId)
-    .eq('source', 'club')
-    .eq('status', 'published')
-    .select()
-    .maybeSingle();
-  if (error) throw new Error(`[posts-dal.cancelPost] Failed: ${error.message}`);
+  if (error) throw new Error(`[posts-dal.restorePost] Failed: ${error.message}`);
   return data;
 }
 
 module.exports = {
   cancelPost,
+  restorePost,
   updatePost,
   getPosts,
   getPostById,
