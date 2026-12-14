@@ -20,9 +20,9 @@ import { AuthContext } from '@/context/auth-context';
 import type { Club } from '@/data/clubs';
 import { loadCachedFeedPosts, persistCachedFeedPosts } from '@/services/feed-cache';
 
-import { cancelPostApi } from '@/services/post-cancel-api';
+import { cancelPostApi, restorePostApi } from '@/services/post-cancel-api';
 import { editPostApi, type PostTextChanges } from '@/services/post-edit-api';
-import { fetchFeedPostsDetailed, createPostApi, deletePostApi } from '@/services/posts-api';
+import { fetchFeedPostsDetailed, createPostApi, deletePostApiDetailed } from '@/services/posts-api';
 
 export type CreatePostInput = {
   club: Club;
@@ -38,6 +38,8 @@ type FeedContextType = {
   createPost: (input: CreatePostInput) => Promise<Post>;
   deletePost: (id: string) => Promise<void>;
   cancelPost: (id: string) => Promise<void>;
+  /** Clears a post's canceled state after the server confirms it. */
+  restorePost: (id: string) => Promise<void>;
   editPost: (id: string, changes: PostTextChanges) => Promise<void>;
 
   // Posts saved by the individual student (personal bookmarking)
@@ -137,6 +139,9 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
 
   // A successful post mutation invalidates older in-flight refresh snapshots.
   const postMutationRevision = useRef(0);
+  // Per-post count of confirmed cancel/restore writes, so a slower edit response
+  // cannot overwrite a newer canceled/active state (see editPost).
+  const cancelStateRevisions = useRef(new Map<string, number>());
   const [feedPosts, setFeedPosts] = useState<Post[]>(loadCachedFeedPosts);
   // Maintain saved post IDs in a Set for guaranteed O(1) constant-time membership lookups
   // during fast 60fps scrolling (matching the ClubFollowContext architectural invariant).
@@ -299,13 +304,26 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
   const editPost = useCallback(async (id: string, changes: PostTextChanges) => {
     const studentId = user?.id || user?.studentId;
     if (!studentId) throw new Error('Sign in before editing a post.');
+    // Step 1: Remember this post's cancel/restore revision before the request.
+    const cancelRevisionAtStart = cancelStateRevisions.current.get(id) ?? 0;
     const updated = await editPostApi(id, studentId, changes);
     postMutationRevision.current += 1;
-    // A delayed edit response must not undo a cancellation already confirmed locally.
+    // Step 2: WHY PER-POST REVISION: Now that cancel is reversible, neither flag
+    // value can simply win. If a cancel or restore was confirmed while this edit
+    // was in flight, the edit response is older, so keep the local flag;
+    // otherwise trust the server's value.
+    const cancelStateChanged = (cancelStateRevisions.current.get(id) ?? 0) !== cancelRevisionAtStart;
     setFeedPosts((previous) => previous.map((post) =>
-      post.id === id ? { ...updated, isCancelled: post.isCancelled || updated.isCancelled } : post
+      post.id === id
+        ? { ...updated, isCancelled: cancelStateChanged ? post.isCancelled : updated.isCancelled }
+        : post
     ));
   }, [user]);
+
+  /** Bumps a post's cancel-state revision after a confirmed cancel or restore. */
+  const bumpCancelRevision = (id: string) => {
+    cancelStateRevisions.current.set(id, (cancelStateRevisions.current.get(id) ?? 0) + 1);
+  };
 
   /** Confirm server cancellation before marking cards and cached API posts. */
   const cancelPost = useCallback(async (id: string) => {
@@ -313,9 +331,23 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
     if (!studentId) throw new Error('Sign in before canceling a post.');
     await cancelPostApi(id, studentId);
     postMutationRevision.current += 1;
+    bumpCancelRevision(id);
     // Merge only the cancellation flag so a concurrent text edit is preserved.
     setFeedPosts((previous) => previous.map((post) =>
       post.id === id ? { ...post, isCancelled: true } : post
+    ));
+  }, [user]);
+
+  /** Confirm server restoration before clearing the Canceled label on cards and cached API posts. */
+  const restorePost = useCallback(async (id: string) => {
+    const studentId = user?.id || user?.studentId;
+    if (!studentId) throw new Error('Sign in before restoring a post.');
+    await restorePostApi(id, studentId);
+    postMutationRevision.current += 1;
+    bumpCancelRevision(id);
+    // Merge only the flag so a concurrent text edit is preserved.
+    setFeedPosts((previous) => previous.map((post) =>
+      post.id === id ? { ...post, isCancelled: false } : post
     ));
   }, [user]);
 
@@ -323,8 +355,11 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
   const deletePost = useCallback(async (id: string) => {
     const studentId = user?.id || user?.studentId;
     if (!studentId) throw new Error('Sign in before deleting a post.');
-    const deleted = await deletePostApi(id, studentId);
-    if (!deleted) throw new Error('Unable to delete the post. Check your connection and club leadership, then retry.');
+    // Surface the server's reason (e.g. not a leader, post changed) in the dialog.
+    const result = await deletePostApiDetailed(id, studentId);
+    if (!result.deleted) {
+      throw new Error(result.error || 'Unable to delete the post. Please try again.');
+    }
 
     // Invalidate older refreshes so they cannot reinsert the deleted card.
     postMutationRevision.current += 1;
@@ -346,6 +381,7 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
       createPost,
       editPost,
       cancelPost,
+      restorePost,
       deletePost,
 
       savedPosts,
@@ -372,6 +408,7 @@ export function FeedProvider({ children }: { children: React.ReactNode }) {
       createPost,
       editPost,
       cancelPost,
+      restorePost,
       deletePost,
       savedPosts,
       toggleSavePost,

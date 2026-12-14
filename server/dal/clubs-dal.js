@@ -31,10 +31,13 @@ const PUBLIC_CLUB_COLUMNS = [
   'secondary_color',
   'sf_icon',
   'md_icon',
-  'hero_image_url',
+  // WHY image_url (not hero_image_url / updated_at): these names must match
+  // db/migrations/001_initial_schema.sql. Selecting a column the schema never
+  // created makes PostgREST reject the whole query, which broke every
+  // membership lookup and therefore post edit / cancel / delete authorization.
+  'image_url',
   'is_department',
   'created_at',
-  'updated_at',
 ].join(', ');
 
 /**
@@ -277,6 +280,7 @@ module.exports = {
   getClaimCodeByHash,
   redeemClaimCode,
   getMembershipsForStudent,
+  resolveStudentUuid,
   followClub,
   unfollowClub,
   getFollowedClubIds,

@@ -5,12 +5,25 @@ All notable changes to the Knightly application will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to semantic application versioning defined in `AGENTS.md`.
 
-## [0.11.1] - Unreleased
+## [0.12.0] - Unreleased
+
+### Added
+
+- Club leaders and post authors can restore a canceled post. In the Manage menu, a canceled post shows **Restore post** in place of **Mark as canceled**. It confirms with a non-destructive button, then removes the Canceled label for everyone. New endpoint `PATCH /api/posts/:id/restore` (body `{ studentId }`) mirrors cancellation's authorization, validation, idempotency and missing-migration handling.
 
 ### Fixed
 
+- Replace the three full-width Edit / Mark as canceled / Delete buttons on club leaders' post cards with a single compact Manage pill in the card footer. It opens one dialog with an action list (edit details, mark as canceled, delete). Each choice swaps that dialog's content instead of opening a second modal, which avoids iOS modal-stacking glitches.
+- Track cancel/restore per post so a slower edit response can no longer overwrite a newer canceled or active state.
+- Polish the edit post form with labeled fields, character counters and required markers, an inline error message styled for light and dark mode, and equal-width Back / Save changes actions.
+- Consolidate the duplicate cancel and delete confirmation dialogs into one shared panel that follows the standard alert layout: a left-aligned title, one sentence naming the post in bold and what will happen, and paired Keep / confirm actions. The Manage menu uses plain full-width rows with hairline dividers, and all steps share consistent dialog padding and title sizes.
+- Fix post Edit, Mark as canceled and Delete failing for every request: the club leadership lookup selected `clubs.hero_image_url` and `clubs.updated_at`, which the schema never defines, so PostgREST rejected the query. Club queries now select `image_url`, matching `001_initial_schema.sql`, which also restores the server club directory. A new server test keeps the selected columns in sync with the migrations.
+- Let a club post's author manage (edit, cancel, delete) it even without a server-side leadership grant. The app unlocks posting from its local claim-code registry, so leaders of clubs without a seeded claim code could publish posts but never manage them.
+- Return a clear 503 and log the fix (`server/db/migrations/005_post_cancellation.sql`) when the database lacks `posts.is_cancelled`, instead of an opaque 500.
+- Show the server's actual reason when deleting a post fails (for example, not a leader or the post changed) instead of a generic connection message. Remove duplicated `updatePost` / `cancelPost` definitions in the posts DAL.
 - Restyle the feed's Clear filters pill as a soft gold capsule with a gold reset badge, using theme tokens for light and dark modes instead of a red cancel icon. The Feed screen now uses the shared `FeedClearPill` template rather than its own inline copy.
 - Clear filters now also resets the top Following / All Campus / Saved toggle to All Campus, in addition to the search text and category.
+- Apply Expo SDK 58 patch updates from `npx expo install --fix` (`expo`, `expo-router`, `@expo/ui`, `react-native`).
 
 ## [0.11.0] - Unreleased
 

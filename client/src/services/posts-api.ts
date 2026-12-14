@@ -156,15 +156,26 @@ export async function createPostApi(payload: CreatePostPayload): Promise<Post | 
   return null;
 }
 
+/** Result of a delete request, carrying the server's reason on failure. */
+export type DeletePostResult = {
+  deleted: boolean;
+  /** Server-provided (or network) failure reason, suitable for display. */
+  error?: string;
+};
+
 /**
- * Deletes a post from the Supabase database via the REST API.
+ * Deletes a post via the REST API and reports why a failure happened.
+ *
+ * WHY DETAILED: The server distinguishes "not a leader" (403), "changed" (409)
+ * and outages; surfacing its message lets the dialog tell the leader what to do
+ * instead of a generic connectivity hint.
  *
  * @param id - Post UUID
- * @param studentId - Prototype identity, verified against club leadership on the server
- * @returns True if deleted or confirmed absent after a retry
+ * @param studentId - Prototype identity, verified against club leadership or authorship on the server
+ * @returns `deleted: true` if removed or already absent (404 POST_NOT_FOUND after a retry)
  */
-export async function deletePostApi(id: string, studentId?: string): Promise<boolean> {
-  if (!studentId?.trim()) return false;
+export async function deletePostApiDetailed(id: string, studentId?: string): Promise<DeletePostResult> {
+  if (!studentId?.trim()) return { deleted: false, error: 'Sign in before deleting a post.' };
   try {
     const request = createTimedFetch(5000);
 
@@ -175,9 +186,30 @@ export async function deletePostApi(id: string, studentId?: string): Promise<boo
     });
 
     const result = await res.json().catch(() => null);
-    return (res.ok && result?.success === true)
-      || (res.status === 404 && result?.code === 'POST_NOT_FOUND');
+    // Step 1: Success, or the post is already gone (the desired end state).
+    if ((res.ok && result?.success === true)
+        || (res.status === 404 && result?.code === 'POST_NOT_FOUND')) {
+      return { deleted: true };
+    }
+    // Step 2: Prefer the server's explanation when it sent one.
+    return {
+      deleted: false,
+      error: typeof result?.error === 'string' && result.error.trim()
+        ? result.error
+        : `Unable to delete the post (server returned ${res.status}).`,
+    };
   } catch {
-    return false;
+    return { deleted: false, error: 'Unable to reach the server. Check your connection and try again.' };
   }
+}
+
+/**
+ * Deletes a post from the Supabase database via the REST API.
+ *
+ * @param id - Post UUID
+ * @param studentId - Prototype identity, verified against club leadership on the server
+ * @returns True if deleted or confirmed absent after a retry
+ */
+export async function deletePostApi(id: string, studentId?: string): Promise<boolean> {
+  return (await deletePostApiDetailed(id, studentId)).deleted;
 }
