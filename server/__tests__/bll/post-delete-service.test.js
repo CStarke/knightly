@@ -98,3 +98,11 @@ test('route returns typed missing response for retries and hides database detail
   assert.equal(res.body.error, 'Unable to delete the post. Please try again.');
 });
 
+
+test('the post author can delete without a club leadership grant', async () => {
+  const author = '33333333-3333-4333-8333-333333333333';
+  const { posts, clubs, writes } = setup({ ...original, author_student_id: author }, []);
+  clubs.resolveStudentUuid = async (value) => (value === author ? author : null);
+  await deleteClubPost(id, { studentId: author }, posts, clubs);
+  assert.deepEqual(writes, [{ postId: id, clubId: 'abstraction' }]);
+});

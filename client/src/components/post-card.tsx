@@ -1,11 +1,9 @@
-import { PostDeleteButton } from '@/components/post-delete-button';
-import { PostCancelButton } from '@/components/post-cancel-button';
-import { PostEditButton } from '@/components/post-edit-button';
 import { memo } from 'react';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { PostManageMenu } from '@/components/post-manage-menu';
 import { ThemedText } from '@/components/themed-text';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
@@ -260,10 +258,6 @@ export const PostCard = memo(function PostCard({ post, variant = 'editorial', on
           {post.body}
         </ThemedText>
 
-        <PostEditButton post={post} />
-        <PostCancelButton post={post} />
-        <PostDeleteButton post={post} />
-
         {/*
           Step 8: Card footer with dynamic relative timestamp & campus-wide badge
           WHY DYNAMIC RELATIVE TIME:
@@ -280,6 +274,9 @@ export const PostCard = memo(function PostCard({ post, variant = 'editorial', on
               </ThemedText>
             ) : null}
           </View>
+          {/* WHY IN THE FOOTER: Leader actions live in one compact pill beside the save
+              star instead of three full-width buttons inside the card body. */}
+          <PostManageMenu post={post} />
           <SavePostButton postId={post.id} />
         </View>
       </View>

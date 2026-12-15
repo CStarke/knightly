@@ -112,3 +112,34 @@ test('route reports success, denied access and a safe database error', async () 
   assert.equal(res.code, 500);
   assert.equal(res.body.error, 'Unable to cancel the post. Please try again.');
 });
+
+test('the post author can cancel without a club leadership grant', async () => {
+  const author = '22222222-2222-4222-8222-222222222222';
+  const { posts, clubs, writes } = setup({ ...original, author_student_id: author }, []);
+  // The client may send a 7-digit student ID; the DAL resolves it to the author's UUID.
+  clubs.resolveStudentUuid = async (value) => (value === '2412345' ? author : null);
+  const result = await cancelPost(id, { studentId: '2412345' }, posts, clubs);
+  assert.equal(result.is_cancelled, true);
+  assert.deepEqual(writes, [{ postId: id, clubId: 'abstraction' }]);
+});
+
+test('a different student who is neither author nor leader is still refused', async () => {
+  const { posts, clubs, writes } = setup({ ...original, author_student_id: 'author-uuid' }, []);
+  clubs.resolveStudentUuid = async () => 'someone-else';
+  await assert.rejects(cancelPost(id, { studentId: 'other' }, posts, clubs), { status: 403 });
+  assert.equal(writes.length, 0);
+});
+
+test('a database without migration 005 returns a clear 503 instead of a 500', async () => {
+  const { posts, clubs } = setup();
+  posts.cancelPost = async () => {
+    throw new Error('[posts-dal.cancelPost] Failed: column posts.is_cancelled does not exist');
+  };
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    await assert.rejects(cancelPost(id, { studentId: 'leader' }, posts, clubs), { status: 503 });
+  } finally {
+    console.error = originalError;
+  }
+});

@@ -32,6 +32,7 @@ import {
   View,
 } from "react-native";
 
+import { FeedClearPill } from "@/components/feed-controls";
 import { PostCard } from "@/components/post-card";
 import { ThemedText } from "@/components/themed-text";
 import { Card } from "@/components/ui/card";
@@ -135,10 +136,14 @@ export default function FeedScreen() {
 
   const isFilterActive = query.trim().length > 0 || category !== "All";
 
-  // Step 5: Reset handler
+  // Step 5: Reset handler — clears search text and category, and returns the
+  // top audience toggle to "All Campus".
+  // WHY RESET SCOPE TOO: "Following"/"Saved" are narrowing filters as well; a
+  // full reset should land the student on the widest, unfiltered campus view.
   const handleClear = () => {
     setQuery("");
     setCategory("All");
+    setScope("All Campus");
   };
 
   const listHeader = (
@@ -199,17 +204,11 @@ export default function FeedScreen() {
       </View>
 
       {/* Step D: Active Filter Indicator & Reset */}
+      {/* WHY SHARED TEMPLATE: Reuses FeedClearPill (AGENTS.md Rule 4.5) so the
+          reset control looks identical everywhere instead of drifting inline. */}
       {isFilterActive && (
         <View style={styles.clearRow}>
-          <Pressable
-            onPress={handleClear}
-            accessibilityRole="button"
-            accessibilityLabel="Clear active filters"
-            style={({ pressed }) => [styles.resetPill, pressed && styles.pressed]}
-          >
-            <Icon sf="xmark.circle.fill" md="cancel" size={13} color={Brand.brightRed} />
-            <ThemedText style={styles.resetPillText}>Clear Filters</ThemedText>
-          </Pressable>
+          <FeedClearPill onClear={handleClear} />
         </View>
       )}
 
@@ -395,22 +394,6 @@ const styles = StyleSheet.create({
   clearRow: {
     flexDirection: "row",
     alignItems: "center",
-  },
-  resetPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: Spacing.two + 2,
-    paddingVertical: 7,
-    borderRadius: Radius.pill,
-    backgroundColor: "rgba(194, 0, 47, 0.08)",
-    borderWidth: 1,
-    borderColor: "rgba(194, 0, 47, 0.25)",
-  },
-  resetPillText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: Brand.brightRed,
   },
   followingBar: {
     flexDirection: "row",

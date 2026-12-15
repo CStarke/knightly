@@ -10,7 +10,7 @@
  * 1. Single Source of Truth for Feed Search placeholder copy and styling.
  * 2. Unified Category Filter layout supporting horizontal scrolling (mobile)
  *    and fluid wrapping rows (desktop web).
- * 3. Consistent Filter Reset pill ("Clear") with Calvin Bright Red tone.
+ * 3. Consistent Filter Reset pill ("Clear filters") with a gold reset badge.
  * 4. Zero duplicate styling or markup drift between mobile and desktop views.
  */
 
@@ -29,6 +29,7 @@ import { Chip } from '@/components/ui/chip';
 import { Icon } from '@/components/ui/icon';
 import { SearchField } from '@/components/ui/search-field';
 import { Brand, Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 
 // ============================================================================
 // 1. Feed Search Placeholder Constants & Helper
@@ -95,21 +96,49 @@ export interface FeedClearPillProps {
 }
 
 /**
- * Active filter reset pill button with bright red cancel icon.
+ * Active filter reset pill: a soft gold-tinted capsule with a solid gold
+ * "reset" badge on its leading edge.
+ *
+ * WHY GOLD INSTEAD OF BRIGHT RED: The previous red "cancel" styling read as a
+ * destructive error action. Resetting filters is a neutral, recoverable action,
+ * so the pill now shares the gold accent language of the selected category
+ * chips it sits beside, and uses theme-aware surface tokens (`accentSoft`,
+ * `border`, `text`) so it stays legible in both light and dark modes.
+ *
+ * @param onClear - Invoked on press; callers decide what "reset" means for
+ *   their screen (e.g. query, categories, and audience scope).
+ * @param label - Visible button copy. Defaults to "Clear filters".
  */
 export function FeedClearPill({
   onClear,
-  label = 'Clear',
+  label = 'Clear filters',
 }: FeedClearPillProps) {
+  const theme = useTheme();
+
   return (
     <Pressable
       onPress={onClear}
       accessibilityRole="button"
       accessibilityLabel="Clear active filters"
-      style={({ pressed }) => [styles.resetPill, pressed && styles.pressed]}
+      // Small pill target: extend the touch area to a comfortable ~44px height.
+      hitSlop={8}
+      style={({ pressed }) => [
+        styles.resetPill,
+        { backgroundColor: theme.accentSoft, borderColor: theme.border },
+        pressed && styles.resetPillPressed,
+      ]}
     >
-      <Icon sf="xmark.circle.fill" md="cancel" size={13} color={Brand.brightRed} />
-      <ThemedText style={styles.resetPillText}>{label}</ThemedText>
+      {/* Leading circular badge: gold fill with a charcoal "reset" arrow glyph */}
+      <View style={styles.resetBadge}>
+        <Icon
+          sf="arrow.counterclockwise"
+          md="restart_alt"
+          size={11}
+          weight="bold"
+          color={Brand.charcoal}
+        />
+      </View>
+      <ThemedText style={[styles.resetPillText, { color: theme.text }]}>{label}</ThemedText>
     </Pressable>
   );
 }
@@ -363,21 +392,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: Spacing.half,
   },
+  // Surface/border colors are applied inline from theme tokens (light/dark aware).
   resetPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: Spacing.two + 2,
-    paddingVertical: 7,
+    gap: 6,
+    // Tighter leading padding so the circular badge visually hugs the capsule edge.
+    paddingLeft: 4,
+    paddingRight: Spacing.two + 2,
+    paddingVertical: 4,
     borderRadius: Radius.pill,
-    backgroundColor: 'rgba(194, 0, 47, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(194, 0, 47, 0.25)',
+  },
+  resetPillPressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.97 }],
+  },
+  resetBadge: {
+    width: 20,
+    height: 20,
+    borderRadius: Radius.pill,
+    backgroundColor: Brand.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   resetPillText: {
     fontSize: 12,
     fontWeight: '700',
-    color: Brand.brightRed,
+    letterSpacing: 0.2,
   },
   followingBar: {
     flexDirection: 'row',
