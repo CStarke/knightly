@@ -152,14 +152,18 @@ A **phantom page** temporarily occupies an adjacent slot for a child view, prese
 | Club Detail | Campus Clubs | 2 | 1 |
 | Dining Activity | Dining | 2 | 1 |
 | Campus Map | Safety | 3 | 2 |
+| Post Detail | Feed | 1 | 0 |
+| Post Detail (from a club) | Club Detail | 3 | 2 |
 
 Profile setup also handles entry from the clubs banner, where returning can stay in Clubs. [phantom-tabs.ts](../client/src/constants/phantom-tabs.ts) defines metadata and trailing-slot blanking. Logical navigation state and render-persistence flags differ so departing pages stay mounted until their return animation finishes.
 
 Campus Map uses [use-phantom-page.ts](../client/src/hooks/use-phantom-page.ts) and [phantom-page.ts](../client/src/utils/phantom-page.ts) for lifecycle/gesture decisions. Only its header accepts pager back-swipes; map-body gestures remain available for pan/zoom. Header Back and Android Back return to Safety. See [CAMPUS_MAP_PHANTOM.md](CAMPUS_MAP_PHANTOM.md).
 
+Post Detail uses the same hook through two controllers in `app-tabs.tsx`, one per parent. Tapping a post card calls `usePostDetailNavigation()`: on the feed it opens slot 1, and on Club Detail it opens slot 3 with the bottom bar kept hidden on return (`parentBottomBarOffset`). Post Detail has no horizontal content, so both its header and its body (`contentGesture`) accept the swipe back. Anywhere else, and on web, the card pushes the `/posts/[id]` route.
+
 ### Web navigation
 
-[app-tabs.web.tsx](../client/src/components/app-tabs.web.tsx) is selected automatically on web. Wider layouts use a collapsible sidebar; narrow layouts use a shared header and bottom navigation. Web club navigation uses routes/history rather than the native phantom implementation. Standalone club/setup/map routes remain available for web and direct links.
+[app-tabs.web.tsx](../client/src/components/app-tabs.web.tsx) is selected automatically on web. Wider layouts use a collapsible sidebar; narrow layouts use a shared header and bottom navigation. Web club navigation uses routes/history rather than the native phantom implementation. Standalone club/setup/map/post routes remain available for web and direct links.
 
 ### Shared headers
 

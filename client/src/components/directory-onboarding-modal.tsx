@@ -20,8 +20,8 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
-import { Icon } from '@/components/ui/icon';
 import { ModalDialog, ModalHeader } from '@/components/ui/modal-dialog';
+import { Checkbox, RadioDot } from '@/components/ui/selection-controls';
 import { Brand, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -39,6 +39,26 @@ export type DirectoryOnboardingModalProps = {
     directoryVisibleFields: DirectoryVisibleFields;
   }) => void;
 };
+
+// The two directory choices, in display order. Private comes first: it is the FERPA default.
+const DIRECTORY_OPTIONS: ReadonlyArray<{ label: string; value: boolean }> = [
+  { label: 'Keep Unlisted (Private)', value: false },
+  { label: 'List in Campus Directory', value: true },
+];
+
+// Contact fields a listed student can expose, in display order.
+const DIRECTORY_FIELDS: ReadonlyArray<{ key: keyof DirectoryVisibleFields; label: string }> = [
+  { key: 'email', label: 'Calvin Email Address' },
+  { key: 'phone', label: 'Phone Number' },
+];
+
+/**
+ * WHY ONE TEXT INSET: every line of body text (description, option labels, field heading and
+ * names, footer note) starts at this inset, which equals ModalHeader's horizontal padding, so
+ * the body text shares one left edge with the header's shield icon. Filled rows use it as their
+ * inner padding; free-standing text uses it as a margin.
+ */
+const TEXT_INSET = Spacing.three + 4;
 
 /**
  * FERPA Directory Privacy Consent Dialog
@@ -89,102 +109,53 @@ export function DirectoryOnboardingModal({
 
       <View style={styles.body}>
         <ThemedText style={[styles.description, { color: theme.textSecondary }]}>
-          Calvin University respects student privacy under FERPA. By default, your contact information
-          is unlisted. Choose how you would like to appear in the campus directory.
+          Calvin respects student privacy under FERPA. Choose how you would like to appear in the
+          campus directory.
         </ThemedText>
 
-        {/* Option A: Keep Unlisted (Private) */}
-        <Pressable
-          style={[
-            styles.optionCard,
-            {
-              borderColor: !optIn ? Brand.gold : theme.border,
-              backgroundColor: !optIn ? theme.backgroundSelected : 'transparent',
-            },
-          ]}
-          onPress={() => setOptIn(false)}
-        >
-          <View style={styles.optionHeader}>
-            <Icon
-              sf={!optIn ? 'checkmark.circle.fill' : 'circle'}
-              md={!optIn ? 'check_circle' : 'radio_button_unchecked'}
-              size={20}
-              color={!optIn ? Brand.gold : theme.textMuted}
-            />
-            <ThemedText style={[styles.optionTitle, { color: theme.text }]}>
-              Keep Unlisted (Private)
-            </ThemedText>
-          </View>
-          <ThemedText style={[styles.optionSubtext, { color: theme.textSecondary }]}>
-            Your profile will not be searchable in the public student directory.
-          </ThemedText>
-        </Pressable>
+        {/* Step 4: Two filled option rows (no borders). The selected row switches to the soft gold
+            surface and its radio fills in, so the choice reads at a glance without extra copy. */}
+        <View style={styles.options}>
+          {DIRECTORY_OPTIONS.map(({ label, value }) => {
+            const selected = optIn === value;
+            return (
+              <Pressable
+                key={label}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                style={[
+                  styles.optionRow,
+                  { backgroundColor: selected ? theme.accentSoft : theme.backgroundSelected },
+                ]}
+                onPress={() => setOptIn(value)}
+              >
+                <ThemedText style={[styles.optionTitle, { color: theme.text }]}>{label}</ThemedText>
+                <RadioDot selected={selected} />
+              </Pressable>
+            );
+          })}
+        </View>
 
-        {/* Option B: List in Directory */}
-        <Pressable
-          style={[
-            styles.optionCard,
-            {
-              borderColor: optIn ? Brand.gold : theme.border,
-              backgroundColor: optIn ? theme.backgroundSelected : 'transparent',
-            },
-          ]}
-          onPress={() => setOptIn(true)}
-        >
-          <View style={styles.optionHeader}>
-            <Icon
-              sf={optIn ? 'checkmark.circle.fill' : 'circle'}
-              md={optIn ? 'check_circle' : 'radio_button_unchecked'}
-              size={20}
-              color={optIn ? Brand.gold : theme.textMuted}
-            />
-            <ThemedText style={[styles.optionTitle, { color: theme.text }]}>
-              List in Campus Directory
-            </ThemedText>
-          </View>
-          <ThemedText style={[styles.optionSubtext, { color: theme.textSecondary }]}>
-            Fellow students and faculty can find your profile with the fields you select below.
-          </ThemedText>
-        </Pressable>
-
-        {/* Granular Field Toggles (Active when Opt-In is true) */}
+        {/* Step 5: Granular field toggles, shown only when listed. Same filled surface as the
+            options so the dialog uses one visual language. */}
         {optIn && (
-          <View style={[styles.fieldsContainer, { backgroundColor: theme.background, borderColor: theme.border }]}>
+          <View style={[styles.fieldsContainer, { backgroundColor: theme.backgroundSelected }]}>
             <ThemedText style={[styles.fieldsHeading, { color: theme.textMuted }]}>
-              VISIBLE DIRECTORY FIELDS:
+              VISIBLE DIRECTORY FIELDS
             </ThemedText>
 
-            {/* Email Address Toggle */}
-            <Pressable
-              style={styles.fieldRow}
-              onPress={() => toggleField('email')}
-            >
-              <ThemedText style={[styles.fieldName, { color: theme.text }]}>
-                Calvin Email Address
-              </ThemedText>
-              <Icon
-                sf={visibleFields.email ? 'checkmark.square.fill' : 'square'}
-                md={visibleFields.email ? 'check_box' : 'check_box_outline_blank'}
-                size={20}
-                color={visibleFields.email ? Brand.maroon : theme.textMuted}
-              />
-            </Pressable>
-
-            {/* Phone Number Toggle */}
-            <Pressable
-              style={styles.fieldRow}
-              onPress={() => toggleField('phone')}
-            >
-              <ThemedText style={[styles.fieldName, { color: theme.text }]}>
-                Phone Number
-              </ThemedText>
-              <Icon
-                sf={visibleFields.phone ? 'checkmark.square.fill' : 'square'}
-                md={visibleFields.phone ? 'check_box' : 'check_box_outline_blank'}
-                size={20}
-                color={visibleFields.phone ? Brand.maroon : theme.textMuted}
-              />
-            </Pressable>
+            {DIRECTORY_FIELDS.map(({ key, label }) => (
+              <Pressable
+                key={key}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: visibleFields[key] }}
+                style={styles.fieldRow}
+                onPress={() => toggleField(key)}
+              >
+                <ThemedText style={[styles.fieldName, { color: theme.text }]}>{label}</ThemedText>
+                <Checkbox selected={visibleFields[key]} />
+              </Pressable>
+            ))}
           </View>
         )}
 
@@ -220,35 +191,31 @@ const styles = StyleSheet.create({
   description: {
     fontSize: 14,
     lineHeight: 20,
-    marginBottom: Spacing.two,
+    paddingHorizontal: TEXT_INSET,
+    marginBottom: Spacing.three,
   },
-  optionCard: {
-    borderWidth: 1.5,
-    borderRadius: Radius.md,
-    padding: Spacing.two,
-    marginBottom: Spacing.one,
+  options: {
+    gap: Spacing.two,
   },
-  optionHeader: {
+  optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.one,
-    marginBottom: 4,
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    borderRadius: Radius.md,
+    paddingHorizontal: TEXT_INSET,
+    paddingVertical: Spacing.three,
   },
   optionTitle: {
+    flexShrink: 1,
     fontSize: 15,
     fontWeight: '600',
   },
-  optionSubtext: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginLeft: 28,
-  },
   fieldsContainer: {
-    borderWidth: 1,
     borderRadius: Radius.md,
-    padding: Spacing.two,
-    marginTop: Spacing.half,
-    marginBottom: Spacing.one,
+    paddingHorizontal: TEXT_INSET,
+    paddingVertical: Spacing.two + 4,
+    marginTop: Spacing.two,
   },
   fieldsHeading: {
     fontSize: 11,
@@ -260,7 +227,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: Spacing.half,
+    paddingVertical: Spacing.two,
   },
   fieldName: {
     fontSize: 14,
@@ -268,10 +235,11 @@ const styles = StyleSheet.create({
   noteText: {
     fontSize: 12,
     lineHeight: 16,
-    marginVertical: Spacing.one,
-    textAlign: 'center',
+    paddingHorizontal: TEXT_INSET,
+    marginTop: Spacing.three,
+    marginBottom: Spacing.one,
   },
   buttonContainer: {
-    marginTop: Spacing.one,
+    marginTop: Spacing.two,
   },
 });
