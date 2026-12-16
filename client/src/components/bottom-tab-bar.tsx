@@ -6,10 +6,10 @@
  * and mobile web browsers (< 768px viewports in app-tabs.web.tsx).
  *
  * BRANDING & ERGONOMICS:
- * 1. Floating Surface: Solid in light mode, with a glass backdrop in dark mode.
+ * 1. Floating Surface: Solid Calvin maroon in both themes, matching the header bar.
  * 2. Safe-Area Docking: The floating surface sits above the system home indicator.
  * 3. Compact Icon Layout: Larger centered icons sit within comfortably sized touch targets.
- * 4. Brand-Colored Selection: Crossfade from a muted icon to the theme accent without shifting its baseline.
+ * 4. Brand-Colored Selection: Crossfade from a muted white icon to gold, with the selected page's title beneath.
  */
 
 import type { TabListProps, TabTriggerSlotProps } from 'expo-router/ui';
@@ -27,7 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AnimatedTabIcon } from '@/components/ui/animated-tab-icon';
 import { navigationChromeStyles } from '@/components/ui/navigation-chrome';
-import { NavigationGlassBackdrop } from '@/components/ui/navigation-glass';
+import { NavigationSolidBackdrop } from '@/components/ui/navigation-solid-backdrop';
 import { BottomTabBarSizing, Spacing } from '@/constants/theme';
 import { useTabNavigation, type TabMeta } from '@/context/tab-navigation-context';
 
@@ -64,7 +64,10 @@ export function BottomBar({
         animatedStyle,
       ]}>
 
-      <NavigationGlassBackdrop />
+      {/* WHY SOLID: matches the header's maroon. To return to the light/dark glass material,
+          swap in <NavigationGlassBackdrop /> from '@/components/ui/navigation-glass' (still wired:
+          app-tabs keeps NavigationBlurProvider/Target) and its icon colors in animated-tab-icon. */}
+      <NavigationSolidBackdrop />
       <View
         {...props}
         style={[

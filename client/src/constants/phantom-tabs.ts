@@ -40,7 +40,9 @@ export type PhantomTabId =
   | 'campus-clubs'
   | 'club-detail'
   | 'dining-activity'
-  | 'campus-map';
+  | 'campus-map'
+  | 'post-detail'
+  | 'club-post-detail';
 
 export type PhantomTabMeta = {
   id: PhantomTabId;
@@ -99,6 +101,27 @@ export const PHANTOM_TABS: Record<PhantomTabId, PhantomTabMeta> = {
     parentSlotIndex: 1,
     backA11yLabel: 'Go back to clubs',
   },
+  // WHY TWO POST ENTRIES: a post opens one slot to the right of wherever it was tapped. From the
+  // feed (slot 0) that is slot 1; from Club Detail (slot 2) it is slot 3, so returning lands on the
+  // club rather than jumping back to the feed. Both belong to the Knightly tab.
+  'post-detail': {
+    id: 'post-detail',
+    displayName: 'Post Detail',
+    rootPath: '/',
+    slotIndex: 1,
+    parentSlotIndex: 0,
+    defaultTitle: 'Post',
+    backA11yLabel: 'Go back to feed',
+  },
+  'club-post-detail': {
+    id: 'club-post-detail',
+    displayName: 'Club Post Detail',
+    rootPath: '/',
+    slotIndex: 3,
+    parentSlotIndex: 2,
+    defaultTitle: 'Post',
+    backA11yLabel: 'Go back to club',
+  },
   'dining-activity': {
     id: 'dining-activity',
     displayName: 'Dining Activity',
@@ -124,6 +147,10 @@ export type PhantomTabState = {
   hasActiveClubId: boolean;
   isMapOpen?: boolean;
   showMap?: boolean;
+  /** True while a post page is open (not while it slides closed). */
+  isPostOpen?: boolean;
+  /** Slot of the post page while it is mounted, including its closing slide; null/undefined when closed. */
+  postSlot?: number | null;
 };
 
 /**
@@ -135,6 +162,12 @@ export function getActivePhantomTab(state: PhantomTabState): PhantomTabMeta | nu
   }
 
   if (state.pathname === '/' && state.activeIndex === 0) {
+    // A post sits above whichever Knightly page opened it, so it wins over the clubs levels.
+    if (state.isPostOpen && state.postSlot != null) {
+      return state.postSlot === PHANTOM_TABS['club-post-detail'].slotIndex
+        ? PHANTOM_TABS['club-post-detail']
+        : PHANTOM_TABS['post-detail'];
+    }
     if (state.isClaimSetupOpen || state.showClubSetup) {
       return PHANTOM_TABS['complete-club-profile'];
     }
@@ -171,6 +204,10 @@ export function getBlankAfterSlot(state: PhantomTabState): number | null {
   }
 
   if (state.pathname === '/' && state.activeIndex === 0) {
+    // A mounted post (open or sliding closed) keeps its own slot and blanks everything after it.
+    if (state.postSlot != null) {
+      return state.postSlot;
+    }
     // If Club Detail is active OR transitioning out, slot 2 must be preserved, but slot 3+ blanked
     if ((state.clubsLevel === 2 || state.showClubDetail) && state.hasActiveClubId) {
       return 2;

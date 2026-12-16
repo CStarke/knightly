@@ -30,6 +30,12 @@ import Animated, {
 import { CampusMapContent } from '@/components/campus-map-content';
 import { CampusMapNavigationProvider } from '@/context/campus-map-navigation-context';
 import { usePhantomPage } from '@/hooks/use-phantom-page';
+import { PostDetailView } from '@/components/post-detail-view';
+import {
+  openPostDetailRoute,
+  PostDetailNavigationProvider,
+  type PostDetailTarget,
+} from '@/context/post-detail-navigation-context';
 
 import { BottomBar, TabButton } from '@/components/bottom-tab-bar';
 import { DiningActivityView } from '@/components/dining-activity';
@@ -39,6 +45,7 @@ import { CompleteClubProfileView } from '@/components/complete-club-profile-view
 import { SwipeableAppHeader } from '@/components/ui/swipeable-app-header';
 import { HeaderBackButton } from '@/components/ui/header-back-button';
 import { HeaderOverlay } from '@/components/ui/header-overlay';
+import { FloatingBackHeader } from '@/components/ui/floating-back-header';
 import { NavigationBlurProvider, NavigationBlurTarget } from '@/components/ui/navigation-glass';
 import { ParallaxStarfield } from '@/components/ui/starfield';
 import { getTabHeader } from '@/constants/tab-headers';
@@ -310,6 +317,41 @@ function SwipeableTabPager({
   const { isMountedShared: isMapMountedShared, reset: resetMap } = campusMap;
   const mapNavigationValue = useMemo(() => ({ openCampusMap: campusMap.open }), [campusMap.open]);
 
+  // Extended Post phantom pages. A post opens one slot right of the page it was tapped on:
+  // from the feed (slot 0 -> 1), or from Club Detail (slot 2 -> 3, keeping the bottom bar hidden
+  // on return because Club Detail hides it too). Both are owned by the Knightly tab (index 0).
+  const feedPostMeta = PHANTOM_TABS['post-detail'];
+  const clubPostMeta = PHANTOM_TABS['club-post-detail'];
+  const feedPost = usePhantomPage({
+    activeIndex: activeTabIndex,
+    parentSlot: feedPostMeta.parentSlotIndex,
+    slot: feedPostMeta.slotIndex,
+    width: getEffectiveWidth(),
+    translateX,
+    bottomBarTranslateY,
+  });
+  const clubPost = usePhantomPage({
+    activeIndex: activeTabIndex,
+    tabIndex: 0,
+    parentSlot: clubPostMeta.parentSlotIndex,
+    slot: clubPostMeta.slotIndex,
+    width: getEffectiveWidth(),
+    translateX,
+    bottomBarTranslateY,
+    parentBottomBarOffset: 120,
+  });
+  const { isMountedShared: isFeedPostMountedShared, reset: resetFeedPost } = feedPost;
+  const { isMountedShared: isClubPostMountedShared, reset: resetClubPost } = clubPost;
+  // The post being shown. Kept after close so the page stays filled during its exit slide.
+  const [activePost, setActivePost] = useState<PostDetailTarget | null>(null);
+  const isPostMounted = feedPost.mounted || clubPost.mounted;
+  const postPage = clubPost.mounted ? clubPost : feedPost;
+  const postMeta = clubPost.mounted ? clubPostMeta : feedPostMeta;
+  // Header mode follows the logical open state: the back-only header shows while a post is open,
+  // and the parent's masthead returns as soon as closing starts, during the slide back.
+  const isPostOpen = feedPost.isOpen || clubPost.isOpen;
+  const { open: openClubPost, close: closeClubPost } = clubPost;
+
   // Leadership claim setup state
   // Why useSharedValue alongside React state? Reanimated worklets running on the
   // native UI thread cannot read React state synchronously without crossing the JS bridge.
@@ -351,6 +393,8 @@ function SwipeableTabPager({
       if (!target) return;
 
       resetMap();
+      resetFeedPost();
+      resetClubPost();
 
       if (claimSetupState.isOpen) {
         cancelClaimSetup();
@@ -393,6 +437,8 @@ function SwipeableTabPager({
     [
       tabs,
       resetMap,
+      resetFeedPost,
+      resetClubPost,
       claimSetupState.isOpen,
       cancelClaimSetup,
       isActivityOpenShared,
@@ -451,7 +497,7 @@ function SwipeableTabPager({
     // Only animate translateX to -activeTabIndex * width if an actual tab change occurred
     // OR if no inline subpages (Campus Clubs, Complete Profile, Activity) are currently active.
     const isSubpageOpen =
-      (activeTabIndex === 0 && (clubsLevelShared.value > 0 || claimSetupState.isOpen)) ||
+      (activeTabIndex === 0 && (clubsLevelShared.value > 0 || claimSetupState.isOpen || isFeedPostMountedShared.value)) ||
       (activeTabIndex === 1 && isActivityOpenShared.value) ||
       (activeTabIndex === mapMeta.parentSlotIndex && isMapMountedShared.value);
 
@@ -483,6 +529,7 @@ function SwipeableTabPager({
     isGestureActive,
     isActivityOpenShared,
     isMapMountedShared,
+    isFeedPostMountedShared,
     mapMeta.parentSlotIndex,
     clubsLevelShared,
     claimSetupState.isOpen,
@@ -506,6 +553,8 @@ function SwipeableTabPager({
     hasActiveClubId: !!activeClubId,
     isMapOpen: campusMap.isOpen,
     showMap: campusMap.mounted,
+    isPostOpen: feedPost.isOpen || clubPost.isOpen,
+    postSlot: isPostMounted ? postMeta.slotIndex : null,
   });
 
   // Priority coordination for inner horizontal scrollable content (e.g. tag filter chips)
@@ -535,6 +584,8 @@ function SwipeableTabPager({
       prevWidth.current = validWidth;
       const targetIndex = activeTabIndexRef.current;
       if (targetIndex === mapMeta.parentSlotIndex && isMapMountedShared.value) return;
+      // usePhantomPage re-anchors an open post on resize, including the club-post case.
+      if (targetIndex === 0 && (isFeedPostMountedShared.value || isClubPostMountedShared.value)) return;
       if (targetIndex === 0) {
         if (claimSetupState.isOpen || clubsLevelShared.value === 1) {
           translateX.value = -1 * validWidth;
@@ -549,7 +600,7 @@ function SwipeableTabPager({
         translateX.value = -targetIndex * validWidth;
       }
     }
-  }, [width, getEffectiveWidth, translateX, isActivityOpenShared, clubsLevelShared, claimSetupState.isOpen, isMapMountedShared, mapMeta.parentSlotIndex]);
+  }, [width, getEffectiveWidth, translateX, isActivityOpenShared, clubsLevelShared, claimSetupState.isOpen, isMapMountedShared, isFeedPostMountedShared, isClubPostMountedShared, mapMeta.parentSlotIndex]);
 
   // ATOMIC THREE-WAY SYNCHRONIZATION BARRIER:
   // Coordinates AppState backgrounding and foregrounding to guarantee Content === Header === BottomBar congruence.
@@ -561,7 +612,7 @@ function SwipeableTabPager({
       const targetIndex = activeTabIndexRef.current;
       const currentTab = tabs[targetIndex];
       const isSubpageOpen =
-        (targetIndex === 0 && (clubsLevelShared.value > 0 || claimSetupState.isOpen)) ||
+        (targetIndex === 0 && (clubsLevelShared.value > 0 || claimSetupState.isOpen || isFeedPostMountedShared.value)) ||
         (targetIndex === 1 && isActivityOpenShared.value) ||
         (targetIndex === mapMeta.parentSlotIndex && isMapMountedShared.value);
 
@@ -610,6 +661,7 @@ function SwipeableTabPager({
     claimSetupState.isOpen,
     isActivityOpenShared,
     isMapMountedShared,
+    isFeedPostMountedShared,
     mapMeta.parentSlotIndex,
     tabs,
     pathname,
@@ -865,6 +917,12 @@ function SwipeableTabPager({
     if (!isActivityOpen && clubsLevel === 0 && !claimSetupState.isOpen) return;
 
     const onBackPress = () => {
+      // A post opened from Club Detail sits above it; close the post, never the club underneath.
+      // (usePhantomPage also listens; whichever runs first consumes the press.)
+      if (isClubPostMountedShared.value) {
+        closeClubPost();
+        return true;
+      }
       if (claimSetupState.isOpen) {
         handleBackFromSetup();
         return true;
@@ -886,7 +944,7 @@ function SwipeableTabPager({
 
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
-  }, [isActivityOpen, clubsLevel, claimSetupState.isOpen, handleBackFromSetup, closeClubDetail, closeClubsDirectory, closeActivity]);
+  }, [isActivityOpen, clubsLevel, claimSetupState.isOpen, handleBackFromSetup, closeClubDetail, closeClubsDirectory, closeActivity, isClubPostMountedShared, closeClubPost]);
 
   const activityContextValue = useMemo(
     () => ({
@@ -907,6 +965,51 @@ function SwipeableTabPager({
       closeClubsDirectory,
     }),
     [clubsLevel, activeClubId, openClubsDirectory, openClubDetail, closeClubDetail, closeClubsDirectory]
+  );
+
+  const { open: openFeedPost } = feedPost;
+
+  /**
+   * Opens the Extended Post page beside the page the card was tapped on.
+   *
+   * Routing rules:
+   * - Knightly feed (clubs level 0): feed post phantom page at slot 1.
+   * - Club Detail (clubs level 2): club post phantom page at slot 3.
+   * - Anywhere else (other tabs, Clubs directory, profile setup): the `/posts/[id]` route, so a
+   *   post never takes over a slot another subpage is using.
+   */
+  const openPostDetail = useCallback(
+    (post: PostDetailTarget) => {
+      if (activeTabIndexRef.current !== 0 || claimSetupState.isOpen) {
+        openPostDetailRoute(post);
+        return;
+      }
+      const level = clubsLevelShared.value;
+      if (level === 0) {
+        setActivePost(post);
+        openFeedPost();
+      } else if (level === 2) {
+        setActivePost(post);
+        openClubPost();
+      } else {
+        openPostDetailRoute(post);
+      }
+    },
+    [claimSetupState.isOpen, clubsLevelShared, openFeedPost, openClubPost]
+  );
+
+  const postNavigationValue = useMemo(() => ({ openPostDetail }), [openPostDetail]);
+
+  // From a club's post, "View club" for that same club slides back instead of stacking a copy.
+  const handlePostOpenClub = useCallback(
+    (clubId: string) => {
+      if (clubPost.mounted && clubId === activeClubId) {
+        closeClubPost();
+        return;
+      }
+      router.push({ pathname: '/clubs/[id]', params: { id: clubId } });
+    },
+    [clubPost.mounted, activeClubId, closeClubPost]
   );
 
   const onTabChange = useCallback(
@@ -938,7 +1041,8 @@ function SwipeableTabPager({
     () =>
       Gesture.Pan()
         // Disable the content gesture for the whole map lifecycle, including its exit slide.
-        .enabled(!campusMap.mounted)
+        // Posts swipe back through their own body gesture, so the pager yields to them as well.
+        .enabled(!campusMap.mounted && !isPostMounted)
         .minPointers(1)
         .maxPointers(1)
         .activeOffsetX([-20, 20])
@@ -1101,6 +1205,7 @@ function SwipeableTabPager({
       onTabChange,
       closeActivityFromGesture,
       campusMap.mounted,
+      isPostMounted,
       closeClubDetailFromGesture,
       closeClubsDirectoryFromGesture,
       handleDismissSetupFromGesture,
@@ -1230,6 +1335,7 @@ function SwipeableTabPager({
 
   return (
     <CampusMapNavigationProvider value={mapNavigationValue}>
+      <PostDetailNavigationProvider value={postNavigationValue}>
       <DiningActivityProvider value={activityContextValue}>
         <ClubsNavigationProvider value={clubsNavigationValue}>
           <TabPagerPriorityProvider value={tabPagerPriorityValue}>
@@ -1239,14 +1345,22 @@ function SwipeableTabPager({
                 <ParallaxStarfield translateX={translateX} scrollY={scrollY} />
 
                 <HeaderOverlay
-                  scrollKey={`${activeTabIndex}:${clubsLevel}:${activeClubId}:${claimSetupState.isOpen}:${showClubSetup}:${isActivityOpen}`}
-                  header={<SwipeableAppHeader
-                  gesture={campusMap.headerGesture}
-                  title={headerProps.title}
-                  subtitle={headerProps.subtitle}
-                  left={headerProps.left}
-                  right={headerProps.right}
-                />}>
+                  scrollKey={`${activeTabIndex}:${clubsLevel}:${activeClubId}:${claimSetupState.isOpen}:${showClubSetup}:${isActivityOpen}:${isPostMounted ? activePost?.id : ''}`}
+                  // The post page keeps its back button visible while reading (no fade on scroll).
+                  fadeOnScroll={!isPostOpen}
+                  header={isPostOpen ? (
+                    // Post pages drop the masthead: only a floating back button. Swipe-back is
+                    // handled by the post body's own content gesture.
+                    <FloatingBackHeader onPress={postPage.close} accessibilityLabel={postMeta.backA11yLabel} />
+                  ) : (
+                    <SwipeableAppHeader
+                      gesture={campusMap.headerGesture}
+                      title={headerProps.title}
+                      subtitle={headerProps.subtitle}
+                      left={headerProps.left}
+                      right={headerProps.right}
+                    />
+                  )}>
 
                 <GestureDetector gesture={pan}>
                   {/*
@@ -1297,11 +1411,17 @@ function SwipeableTabPager({
                       const isShowingMap = i === mapMeta.slotIndex && campusMap.mounted
                         && activeTabIndex === mapMeta.parentSlotIndex;
 
+                      // Slot 1 (from the feed) or slot 3 (from Club Detail) is hijacked for the post page.
+                      const isShowingPost = activeTabIndex === 0 && !!activePost && isPostMounted
+                        && i === postMeta.slotIndex;
+
                       // ACCESSIBILITY & FOCUS DETERMINATION:
                       // Only the visually active page should receive screen reader focus and allow tab-stops.
                       let isCurrentPage = false;
                       if (activeTabIndex === mapMeta.parentSlotIndex && campusMap.mounted) {
                         isCurrentPage = i === mapMeta.slotIndex;
+                      } else if (activeTabIndex === 0 && isPostMounted) {
+                        isCurrentPage = i === postMeta.slotIndex;
                       } else if (activeTabIndex === 0) {
                         if (claimSetupState.isOpen || showClubSetup) isCurrentPage = i === 1;
                         else if (clubsLevel === 2) isCurrentPage = i === 2;
@@ -1318,12 +1438,23 @@ function SwipeableTabPager({
                         <View
                           key={tab.name}
                           style={[styles.page, { width }]}
-                          pointerEvents={campusMap.mounted ? (isCurrentPage ? 'auto' : 'none') : (isCurrentPage || activeTabIndex === i ? 'auto' : 'none')}
+                          pointerEvents={campusMap.mounted || isPostMounted ? (isCurrentPage ? 'auto' : 'none') : (isCurrentPage || activeTabIndex === i ? 'auto' : 'none')}
                           aria-hidden={!isCurrentPage}
                           accessibilityElementsHidden={!isCurrentPage}
                           importantForAccessibility={isCurrentPage ? 'auto' : 'no-hide-descendants'}>
                           {isShowingMap ? (
                             <CampusMapContent />
+                          ) : isShowingPost ? (
+                            // The body carries its own swipe-back gesture (the pager pan is disabled).
+                            <GestureDetector gesture={postPage.contentGesture}>
+                              <View style={styles.page}>
+                                <PostDetailView
+                                  postId={activePost!.id}
+                                  onBack={postPage.close}
+                                  onOpenClub={clubPost.mounted ? handlePostOpenClub : undefined}
+                                />
+                              </View>
+                            </GestureDetector>
                           ) : isShowingClubSetup ? (
                             <CompleteClubProfileView
                               code={claimSetupState.code ?? cachedSetupCode}
@@ -1352,6 +1483,7 @@ function SwipeableTabPager({
           </TabPagerPriorityProvider>
         </ClubsNavigationProvider>
       </DiningActivityProvider>
+      </PostDetailNavigationProvider>
     </CampusMapNavigationProvider>
   );
 }
