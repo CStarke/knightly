@@ -109,6 +109,11 @@ function RootNavigator({ isDark }: { isDark: boolean }) {
             name="clubs/[id]"
             options={{ animation: 'slide_from_right' }}
           />
+          {/* Extended Post page, opened by tapping a feed card. */}
+          <Stack.Screen
+            name="posts/[id]"
+            options={{ animation: 'slide_from_right' }}
+          />
           <Stack.Screen
             name="complete-club-profile"
             options={{ animation: 'slide_from_right' }}
