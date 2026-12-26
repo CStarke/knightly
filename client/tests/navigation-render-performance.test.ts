@@ -4,7 +4,7 @@ import { mock, test } from 'node:test';
 import { act, createContext, createElement, useContext, useRef, type PropsWithChildren, type ReactNode } from 'react';
 import { Window } from 'happy-dom';
 
-import { BottomTabBarSizing, Colors } from '@/constants/theme';
+import { BottomTabBarSizing, Colors, NavigationBarBlur, NavigationBarColors } from '@/constants/theme';
 import type { TabMeta, TabNavigationContextValue } from '@/context/tab-navigation-context';
 import type * as NavigationComponents from '@/components/bottom-tab-bar';
 
@@ -36,8 +36,14 @@ test('tab switches reuse glyphs and the backdrop while preserving selection, the
   const listeners = new Set<() => void>();
   const navigations: Array<[number, string | undefined]> = [];
   let visibleTabs = tabs;
+  // Views expose any solid fill so the test can read the backdrop's maroon tint.
+  const view = ({ children, style }: PropsWithChildren<{ style?: unknown }>) => {
+    const fill = Object.assign({}, ...([style].flat() as object[]).filter(Boolean)) as { backgroundColor?: string };
+    return createElement('div', { 'data-fill': fill.backgroundColor }, children);
+  };
   let blurProps: Record<string, unknown> | undefined;
-  const view = ({ children }: PropsWithChildren) => createElement('div', null, children);
+  // Selected-page title. Its visibility is a UI-thread opacity animation, so the stub only marks it.
+  const text = ({ children }: PropsWithChildren) => createElement('span', { 'data-tab-label': '' }, children);
   const stubs = new Map<string, unknown>([
     ['react-native', {
       Platform: { OS: 'android' }, View: view,
@@ -56,7 +62,7 @@ test('tab switches reuse glyphs and the backdrop while preserving selection, the
       },
     }],
     ['react-native-reanimated', {
-      __esModule: true, default: { View: view },
+      __esModule: true, default: { View: view, Text: text },
       useSharedValue: (value: number) => {
         const ref = useRef<{ value: number } | null>(null);
         return ref.current ?? (ref.current = { value });
@@ -72,16 +78,15 @@ test('tab switches reuse glyphs and the backdrop while preserving selection, the
       glyphRenders++;
       return createElement('span', { 'data-color': props.tintColor, 'data-size': props.size });
     } }],
+    // The nav bar's blur layer: count its renders to prove tab/theme changes reuse the backdrop.
     ['expo-blur', { BlurTargetView: view, BlurView: (props: PropsWithChildren<Record<string, unknown>>) => {
+      backdropRenders++;
       blurProps = props;
-      return createElement('div', null, props.children);
+      return createElement('div', { 'data-blur': true }, props.children);
     } }],
     ['expo-glass-effect', { GlassView: view, isLiquidGlassAvailable: () => false, isGlassEffectAPIAvailable: () => false }],
     ['@/hooks/use-theme', { useTheme: () => useContext(ThemeContext) }],
-    ['@/hooks/use-color-scheme', { useColorScheme: () => {
-      backdropRenders++;
-      return useContext(ThemeContext) === Colors.dark ? 'dark' : 'light';
-    } }],
+    ['@/hooks/use-color-scheme', { useColorScheme: () => useContext(ThemeContext) === Colors.dark ? 'dark' : 'light' }],
   ]);
   const loader = Module as unknown as { _load: (request: string, ...args: unknown[]) => unknown };
   const originalLoad = loader._load;
@@ -113,8 +118,10 @@ test('tab switches reuse glyphs and the backdrop while preserving selection, the
     t.diagnostic(`one switch: ${glyphRenders - initialGlyphs} glyph renders, ${backdropRenders - initialBackdrop} backdrop renders, ${animatedStyles - initialStyles} animation-style evaluations`);
     assert.equal(glyphRenders, initialGlyphs, 'unchanged glyph props must not rerender the font views');
     assert.equal(backdropRenders, initialBackdrop, 'selection changes must reuse the backdrop');
-    assert.equal(animatedStyles - initialStyles, 7, 'only the previous/new icon animations and bar placement need reevaluation');
+    assert.equal(animatedStyles - initialStyles, 9, 'only the previous/new icon + title animations and bar placement need reevaluation');
     assert.equal(container.querySelector('[aria-selected="true"]')?.getAttribute('aria-label'), 'Dining');
+    // Every tab carries its page title; the selection spring fades in only the selected one.
+    assert.deepEqual([...container.querySelectorAll('[data-tab-label]')].map(node => node.textContent), tabs.map(tab => tab.label));
 
     for (const index of [2, 3, 0, 1, 2, 0]) await render(index);
     assert.equal(glyphRenders, initialGlyphs);
@@ -124,16 +131,22 @@ test('tab switches reuse glyphs and the backdrop while preserving selection, the
     assert.equal(routerTriggerCalls, 0, 'tab clicks must not dispatch duplicate router actions');
 
     await render(0, Colors.dark);
-    assert.ok(glyphRenders > initialGlyphs, 'memoized glyphs must still update for theme changes');
-    assert.ok(backdropRenders > initialBackdrop);
-    assert.equal(blurProps?.intensity, 55, 'retain the complete blur effect');
-    assert.ok(container.querySelector(`[data-color="${Colors.dark.tint}"]`));
+    // The bar is header maroon in both themes, so a theme change does not redraw the backdrop.
+    // (Glyphs may still redraw: the shared Icon template reads the theme for its default color.)
+    assert.equal(backdropRenders, initialBackdrop, 'the maroon backdrop must not depend on the theme');
+    // Maroon tint sits inside (on top of) the blur, which never intercepts tab presses.
+    assert.equal(container.querySelector('[data-blur] > [data-fill]')?.getAttribute('data-fill'), NavigationBarColors.background);
+    assert.equal(blurProps?.pointerEvents, 'none');
+    assert.equal(blurProps?.intensity, NavigationBarBlur.intensity, 'retain the complete blur effect');
+    assert.equal(blurProps?.tint, NavigationBarBlur.tint, 'use the deep dark frost');
+    assert.ok(container.querySelector(`[data-color="${NavigationBarColors.iconSelected}"]`));
+    assert.ok(container.querySelector(`[data-color="${NavigationBarColors.icon}"]`));
     assert.ok([...container.querySelectorAll('[data-size]')].every(node => node.getAttribute('data-size') === String(BottomTabBarSizing.iconSize)));
     const darkGlyphs = glyphRenders;
     const darkBackdrop = backdropRenders;
     await render(3, Colors.dark);
     assert.equal(glyphRenders, darkGlyphs, 'dark-mode switches must also reuse glyphs');
-    assert.equal(backdropRenders, darkBackdrop, 'dark-mode switches must keep the live blur mounted');
+    assert.equal(backdropRenders, darkBackdrop, 'dark-mode switches must reuse the backdrop');
 
     visibleTabs = [...tabs, { name: 'post', href: '/post', label: 'Post', sf: 'plus.circle.fill', md: 'add_circle' }];
     await render(4, Colors.dark);

@@ -14,11 +14,22 @@ import {
 /** Inputs shared by any single-level, header-swiped phantom page. */
 type PhantomPageOptions = {
   activeIndex: number;
+  /**
+   * Bottom tab that owns this page. Defaults to `parentSlot`, which holds for pages opened from a
+   * tab's own slot (Map from Safety, a post from the feed). Pages opened from another phantom page,
+   * such as a post opened from Club Detail (slot 2) under the Knightly tab (0), pass it explicitly.
+   */
+  tabIndex?: number;
   parentSlot: number;
   slot: number;
   width: number;
   translateX: SharedValue<number>;
   bottomBarTranslateY: SharedValue<number>;
+  /**
+   * Bottom bar offset to restore when returning to the parent. 0 (shown) for tab roots; 120 (hidden)
+   * when the parent is itself a phantom page that keeps the bar hidden, e.g. Club Detail.
+   */
+  parentBottomBarOffset?: number;
 };
 
 /** Native pager integration; mounted includes the complete closing animation. */
@@ -30,6 +41,11 @@ type PhantomPageController = {
   close: () => void;
   reset: () => void;
   headerGesture: ReturnType<typeof Gesture.Pan>;
+  /**
+   * Same swipe-back behavior for the page body. Optional to attach: Map leaves it unused so map
+   * pans stay free, while pages without horizontal content (Post detail) wrap their body with it.
+   */
+  contentGesture: ReturnType<typeof Gesture.Pan>;
 };
 
 const TIMING = { duration: 340, easing: Easing.bezier(0.4, 0, 0.2, 1) };
@@ -40,7 +56,11 @@ const SPRING = { damping: 26, stiffness: 240, mass: 0.9 };
  * @param options Parent/child slots and the shared camera used by the existing pager.
  * @returns Navigation callbacks, render flags, and a gesture attached only to the header.
  */
-export function usePhantomPage({ activeIndex, parentSlot, slot, width, translateX, bottomBarTranslateY }: PhantomPageOptions): PhantomPageController {
+export function usePhantomPage({
+  activeIndex, tabIndex: ownerTab, parentSlot, slot, width, translateX, bottomBarTranslateY, parentBottomBarOffset = 0,
+}: PhantomPageOptions): PhantomPageController {
+  // The owning tab gates every action; it equals the parent slot unless the parent is itself a phantom page.
+  const tabIndex = ownerTab ?? parentSlot;
   const [state, setState] = useState<PhantomPageState>({ phase: 'closed', revision: 0 });
   const stateRef = useRef(state);
   const isMountedShared = useSharedValue(false);
@@ -66,58 +86,58 @@ export function usePhantomPage({ activeIndex, parentSlot, slot, width, translate
     cancelAnimation(translateX);
     dragging.value = false;
     apply({ type: 'reset' });
-    bottomBarTranslateY.value = 0;
-  }, [apply, bottomBarTranslateY, dragging, translateX]);
+    bottomBarTranslateY.value = parentBottomBarOffset;
+  }, [apply, bottomBarTranslateY, dragging, translateX, parentBottomBarOffset]);
 
   const open = useCallback(() => {
-    if (activeIndex !== parentSlot || !Number.isFinite(width) || width <= 0) return;
+    if (activeIndex !== tabIndex || !Number.isFinite(width) || width <= 0) return;
     cancelAnimation(translateX);
     apply({ type: 'open' });
     // Match existing phantom pages: retain the parent selection and hide the bottom bar.
     bottomBarTranslateY.value = withTiming(120, { duration: 260, easing: TIMING.easing });
     translateX.value = withTiming(-slot * width, TIMING);
-  }, [activeIndex, parentSlot, width, translateX, apply, bottomBarTranslateY, slot]);
+  }, [activeIndex, tabIndex, width, translateX, apply, bottomBarTranslateY, slot]);
 
   const close = useCallback(() => {
     if (stateRef.current.phase !== 'open') return;
     cancelAnimation(translateX);
     dragging.value = false;
     const { revision } = apply({ type: 'close' });
-    bottomBarTranslateY.value = withTiming(0, { duration: 260, easing: TIMING.easing });
+    bottomBarTranslateY.value = withTiming(parentBottomBarOffset, { duration: 260, easing: TIMING.easing });
     translateX.value = withTiming(-parentSlot * width, TIMING, (finished) => {
       // Only the current completed animation may unmount the map. Never use a fixed timeout.
       if (finished) runOnJS(finishClose)(revision);
     });
-  }, [translateX, dragging, apply, bottomBarTranslateY, parentSlot, width, finishClose]);
+  }, [translateX, dragging, apply, bottomBarTranslateY, parentBottomBarOffset, parentSlot, width, finishClose]);
 
   useEffect(() => {
-    if (activeIndex !== parentSlot) reset();
-  }, [activeIndex, parentSlot, reset]);
+    if (activeIndex !== tabIndex) reset();
+  }, [activeIndex, tabIndex, reset]);
 
   useEffect(() => {
-    if (state.phase === 'closed' || activeIndex !== parentSlot) return;
+    if (state.phase === 'closed' || activeIndex !== tabIndex) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       // Consume repeated Back presses during the exit animation as well.
       close();
       return true;
     });
     return () => subscription.remove();
-  }, [state.phase, activeIndex, parentSlot, close]);
+  }, [state.phase, activeIndex, tabIndex, close]);
 
   // Rotation and activity resume must settle even an interrupted/cancelled header drag.
   const settle = useCallback(() => {
-    if (activeIndex !== parentSlot || !isMountedShared.value) return;
+    if (activeIndex !== tabIndex || !isMountedShared.value) return;
     cancelAnimation(translateX);
     dragging.value = false;
     if (stateRef.current.phase === 'closing') {
       finishClose(stateRef.current.revision);
       translateX.value = -parentSlot * width;
-      bottomBarTranslateY.value = 0;
+      bottomBarTranslateY.value = parentBottomBarOffset;
     } else {
       translateX.value = -slot * width;
       bottomBarTranslateY.value = 120;
     }
-  }, [activeIndex, parentSlot, isMountedShared, translateX, dragging, finishClose, width, bottomBarTranslateY, slot]);
+  }, [activeIndex, tabIndex, parentSlot, parentBottomBarOffset, isMountedShared, translateX, dragging, finishClose, width, bottomBarTranslateY, slot]);
 
   useEffect(() => { settle(); }, [settle]);
   useEffect(() => {
@@ -131,8 +151,10 @@ export function usePhantomPage({ activeIndex, parentSlot, slot, width, translate
     isMountedShared.value = false;
   }, [isMountedShared]);
 
-  const headerGesture = useMemo(() => Gesture.Pan()
-    .enabled(state.phase === 'open' && activeIndex === parentSlot)
+  // WHY A FACTORY: a gesture object can attach to only one GestureDetector, so the header and the
+  // optional body detector each get their own instance with identical swipe-back rules.
+  const buildSwipeBack = useCallback(() => Gesture.Pan()
+    .enabled(state.phase === 'open' && activeIndex === tabIndex)
     .minPointers(1).maxPointers(1)
     .activeOffsetX([-20, 20]).failOffsetY([-15, 15])
     .onStart(() => {
@@ -156,7 +178,9 @@ export function usePhantomPage({ activeIndex, parentSlot, slot, width, translate
       // Cancellation (including a second finger) must not leave the track between pages.
       if (dragging.value) translateX.value = withSpring(-slot * width, SPRING);
       dragging.value = false;
-    }), [state.phase, activeIndex, parentSlot, translateX, startX, dragging, width, slot, close]);
+    }), [state.phase, activeIndex, tabIndex, parentSlot, translateX, startX, dragging, width, slot, close]);
+  const headerGesture = useMemo(() => buildSwipeBack(), [buildSwipeBack]);
+  const contentGesture = useMemo(() => buildSwipeBack(), [buildSwipeBack]);
 
-  return { mounted: state.phase !== 'closed', isOpen: state.phase === 'open', isMountedShared, open, close, reset, headerGesture };
+  return { mounted: state.phase !== 'closed', isOpen: state.phase === 'open', isMountedShared, open, close, reset, headerGesture, contentGesture };
 }

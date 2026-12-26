@@ -4,20 +4,19 @@ import { AppState, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, interpolate, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { Icon, type IconProps } from '@/components/ui/icon';
-import { BottomTabBarSizing } from '@/constants/theme';
+import { BottomTabBarSizing, NavigationBarColors } from '@/constants/theme';
 import type { TabMeta } from '@/context/tab-navigation-context';
-import { useTheme } from '@/hooks/use-theme';
 
 // A stable weight object lets unchanged selected glyphs reuse their font views.
 const SELECTED_ICON_WEIGHT: IconProps['weight'] = { ios: 'bold', android: bold };
 
 /**
  * Keeps the existing selection animation isolated from tab-controller updates.
- * Only a focus, icon metadata, or theme change rerenders this visual subtree;
+ * Only a focus or icon metadata change rerenders this visual subtree (colors are fixed
+ * because the bar is maroon in both themes);
  * shared-value transforms and crossfades continue on the UI thread as before.
  */
 export const AnimatedTabIcon = memo(function AnimatedTabIcon({ meta, focused }: { meta: TabMeta; focused: boolean }) {
-  const theme = useTheme();
   const progress = useSharedValue(focused ? 1 : 0);
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
@@ -45,10 +44,17 @@ export const AnimatedTabIcon = memo(function AnimatedTabIcon({ meta, focused }: 
   }, [progress]);
 
   const iconContainerAnimatedStyle = useAnimatedStyle(() => {
-    // Keep all icons on one baseline; a small scale change reinforces selection.
-    const scale = interpolate(progress.value, [0, 1], [1, 1.04]);
-    return { transform: [{ scale }] };
+    // WHY LIFT + SHRINK: the selected tab shows its title under the icon, so the icon rises and
+    // eases down slightly to make room inside the fixed bar height; unselected icons stay centered.
+    const translateY = interpolate(progress.value, [0, 1], [0, -BottomTabBarSizing.selectedIconLift]);
+    const scale = interpolate(progress.value, [0, 1], [1, BottomTabBarSizing.selectedIconScale]);
+    return { transform: [{ translateY }, { scale }] };
   });
+  // The title fades and rises in with the same spring, so icon and label move as one.
+  const labelAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateY: interpolate(progress.value, [0, 1], [BottomTabBarSizing.selectedIconLift, 0]) }],
+  }));
   const activeIconStyle = useAnimatedStyle(() => ({ opacity: progress.value }));
   const inactiveIconStyle = useAnimatedStyle(() => ({ opacity: 1 - progress.value }));
 
@@ -56,18 +62,28 @@ export const AnimatedTabIcon = memo(function AnimatedTabIcon({ meta, focused }: 
     <View style={styles.tabContent}>
       <Animated.View style={[styles.iconWrapper, iconContainerAnimatedStyle]}>
         <Animated.View style={[styles.iconLayer, inactiveIconStyle]}>
-          <Icon sf={meta.sf} md={meta.md} size={BottomTabBarSizing.iconSize} color={theme.textMuted} weight="regular" />
+          <Icon sf={meta.sf} md={meta.md} size={BottomTabBarSizing.iconSize} color={NavigationBarColors.icon} weight="regular" />
         </Animated.View>
         <Animated.View style={[styles.iconLayer, activeIconStyle]}>
           <Icon
             sf={meta.sfActive ?? meta.sf}
             md={meta.mdActive ?? meta.md}
             size={BottomTabBarSizing.iconSize}
-            color={theme.tint}
+            color={NavigationBarColors.iconSelected}
             weight={SELECTED_ICON_WEIGHT}
           />
         </Animated.View>
       </Animated.View>
+      {/* Selected-page title. Hidden from screen readers: the parent Pressable already
+          announces meta.label, so exposing this text would read the name twice. */}
+      <Animated.Text
+        pointerEvents="none"
+        numberOfLines={1}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.label, { color: NavigationBarColors.iconSelected }, labelAnimatedStyle]}>
+        {meta.label}
+      </Animated.Text>
     </View>
   );
 });
@@ -88,5 +104,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  label: {
+    position: 'absolute',
+    bottom: BottomTabBarSizing.labelBottomOffset,
+    fontSize: BottomTabBarSizing.labelFontSize,
+    lineHeight: BottomTabBarSizing.labelLineHeight,
+    fontWeight: '700',
+    letterSpacing: 0.2,
   },
 });

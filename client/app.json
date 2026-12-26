@@ -2,6 +2,7 @@
   "expo": {
     "name": "Knightly",
     "slug": "knightly",
+    "owner": "edidiife",
     "version": "0.11.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -45,7 +46,7 @@
     "extra": {
       "router": {},
       "eas": {
-        "projectId": "7102bb53-632e-43bc-aeb3-da139032ae6f"
+        "projectId": "44b57eae-8ccd-4658-8695-4aca1d74fe78"
       }
     }
   }

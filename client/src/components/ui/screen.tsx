@@ -39,6 +39,12 @@ type ScreenProps = PropsWithChildren<{
   onRefresh?: () => void | Promise<void>;
   /** Optional custom RefreshControl element overriding the default branded control. */
   refreshControl?: React.ReactElement;
+  /**
+   * Overrides the distance from the top of the screen to the content. Defaults to the floating
+   * masthead's measured height. Pages under a transparent header (FloatingBackHeader) pass a
+   * smaller value so content sits right below the back button.
+   */
+  topInset?: number;
 }>;
 
 export function Screen({
@@ -50,8 +56,11 @@ export function Screen({
   refreshing,
   onRefresh,
   refreshControl,
+  topInset,
 }: ScreenProps) {
-  const headerInset = useHeaderOverlayInset();
+  // Always read the overlay inset (hooks must not be conditional), then apply any override.
+  const overlayInset = useHeaderOverlayInset();
+  const headerInset = topInset ?? overlayInset;
   const theme = useTheme();
   const starfield = useStarfield();
   const insets = useSafeAreaInsets();

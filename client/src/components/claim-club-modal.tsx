@@ -58,6 +58,7 @@ import {
 } from '@/data/club-codes';
 import { formatRawCodeSegments } from '@/utils/date-format';
 import { useTheme } from '@/hooks/use-theme';
+import { useTypewriter } from '@/hooks/use-typewriter';
 
 export function ClaimClubModal() {
   const theme = useTheme();
@@ -77,6 +78,8 @@ export function ClaimClubModal() {
   const codeInputRef = useRef<TextInputInstance>(null);
   const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Demo Quick Fill "types" the code one character every 300-600 ms (randomized).
+  const { type: typeCode, cancel: cancelTyping } = useTypewriter();
 
   /**
    * Reanimated shared progress driver for the verification success sequence:
@@ -106,12 +109,13 @@ export function ClaimClubModal() {
         clearTimeout(resetTimerRef.current);
         resetTimerRef.current = null;
       }
+      cancelTyping();
       setError(null);
       setIsSuccess(false);
       successProgress.value = 0;
       setRawCode('');
     }
-  }, [isClaimModalOpen, successProgress]);
+  }, [isClaimModalOpen, successProgress, cancelTyping]);
 
   // Derived segments for visual non-selectable hyphen masking
   const codeSegments = useMemo(() => formatRawCodeSegments(rawCode), [rawCode]);
@@ -135,6 +139,8 @@ export function ClaimClubModal() {
       clearTimeout(resetTimerRef.current);
       resetTimerRef.current = null;
     }
+    // Stop a Quick Fill mid-run; otherwise its next keystroke would refill the cleared field.
+    cancelTyping();
     closeClaimModal();
 
     resetTimerRef.current = setTimeout(() => {
@@ -155,6 +161,8 @@ export function ClaimClubModal() {
   // Strips punctuation, whitespace, and lowercase characters immediately as the student types,
   // preventing illegal characters from ever entering the state buffer.
   const handleRawCodeChange = (text: string) => {
+    // Typing by hand takes over from a running Quick Fill.
+    cancelTyping();
     if (isSuccess) {
       setIsSuccess(false);
       successProgress.value = 0;
@@ -165,15 +173,22 @@ export function ClaimClubModal() {
   };
 
   // WHY DEMO QUICK-FILL:
-  // Enables instant one-tap evaluation during testing and presentations without manual typing.
+  // Enables one-tap evaluation during testing and presentations without manual typing.
+  // WHY TYPED OUT (VS INSTANT):
+  // Revealing the code one character at a time, at a random 300-600 ms cadence, shows the
+  // audience the same segmented entry (and hyphen masking) a real leader would see. Verify Code
+  // stays disabled until the last character lands because partial codes fail isValidClubCode.
   const handleUseDemoCode = (code: string) => {
     if (isSuccess) {
       setIsSuccess(false);
       successProgress.value = 0;
     }
     setError(null);
-    const clean = code.replace(/[^0-9a-zA-Z]/g, '').toUpperCase();
-    setRawCode(clean);
+    // Step 1: Sanitize to the raw 10-character form, matching manual entry.
+    const clean = code.replace(/[^0-9a-zA-Z]/g, '').toUpperCase().slice(0, 10);
+    // Step 2: Clear the field, then type it in. Tapping another pill restarts from empty.
+    setRawCode('');
+    typeCode(clean, setRawCode);
   };
 
   /**

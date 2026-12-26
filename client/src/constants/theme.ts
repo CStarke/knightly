@@ -115,6 +115,7 @@ export const Colors = {
 } as const;
 
 /** Navigation materials: opaque white in light mode, translucent glass in dark mode. */
+// Used by NavigationGlassBackdrop, kept for switching the bar back to glass.
 export const NavigationGlass = {
   light: {
     tint: Brand.pureWhite,
@@ -122,6 +123,37 @@ export const NavigationGlass = {
   dark: {
     tint: 'rgba(20, 22, 25, 0.42)',
   },
+} as const;
+
+/**
+ * Bottom navigation bar colors. The bar shares the header's solid maroon in both themes, so its
+ * icons use the header's contrast pairing (white text, gold accent) instead of the page tint.
+ */
+export const NavigationBarColors = {
+  /**
+   * Header maroon (`Brand.maroon` #5E1A24 = rgb 94, 26, 36) at 60% opacity, layered over a
+   * live blur so page content shows through the floating bar frosted. Raise the alpha toward 1
+   * for a more solid bar.
+   */
+  background: 'rgba(94, 26, 36, 0.6)',
+  /** Fully opaque header maroon, used instead of tint + blur when iOS Reduce Transparency is on. */
+  backgroundOpaque: Brand.maroon,
+  /** Unselected tab icons: muted white, like the header subtitle. */
+  icon: 'rgba(255,255,255,0.72)',
+  /** Selected tab icon and title: Calvin gold, like the header's wordmark dot. */
+  iconSelected: Brand.gold,
+} as const;
+
+/**
+ * Frosted blur under the nav bar's maroon tint (NavigationSolidBackdrop).
+ *
+ * WHY THICK + DARK: a thin material let too much light through and the bar read bright and
+ * washed out; the thick dark material at a higher intensity gives a deeper frost so the maroon
+ * stays rich and the white/gold icons keep contrast. Lower `intensity` for a lighter frost.
+ */
+export const NavigationBarBlur = {
+  intensity: 80,
+  tint: 'systemThickMaterialDark',
 } as const;
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
@@ -188,4 +220,12 @@ export const BottomTabBarSizing = {
   height: 56,
   iconSize: 30,
   iconFrameSize: Spacing.five + Spacing.one,
+  /** Upward shift (px) of the selected icon so its title fits underneath. */
+  selectedIconLift: 7,
+  /** Selected icon scale; slightly smaller so icon + title fit the 56px bar. */
+  selectedIconScale: 0.9,
+  /** Selected-page title typography and its distance from the bar's bottom edge. */
+  labelFontSize: 11,
+  labelLineHeight: 13,
+  labelBottomOffset: Spacing.one,
 } as const;

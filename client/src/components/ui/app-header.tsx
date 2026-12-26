@@ -17,10 +17,21 @@ type AppHeaderProps = PropsWithChildren<{
   wordmarkRef?: Ref<ViewInstance>;
 }>;
 
+/**
+ * Line height of the masthead title, and the fixed height of the optional `left` slot.
+ *
+ * WHY THE LEFT SLOT IS PINNED TO THE TITLE LINE:
+ * The back button is 32px tall (24px icon + 4px padding each side). It previously also carried
+ * a 4px bottom margin, making the wordmark row 36px instead of 34px, so every page with a back
+ * arrow had a 2px taller header than the tab pages. Locking the slot to the title's line height
+ * means any `left` content is centered on the title and can never change the header height.
+ */
+const TITLE_LINE_HEIGHT = 34;
+
 export function getAppHeaderHeight(insetsTop: number): number {
   const paddingTop = insetsTop > 0 ? insetsTop + Spacing.one : Spacing.three;
   // Title line (34), group gap (2), caption line (16), then bottom padding.
-  return paddingTop + 34 + 2 + 16 + Spacing.three;
+  return paddingTop + TITLE_LINE_HEIGHT + 2 + 16 + Spacing.three;
 }
 
 /**
@@ -104,16 +115,17 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
   },
   leftContainer: {
+    // Same height as the title line, so a back arrow never grows the header (see TITLE_LINE_HEIGHT).
+    height: TITLE_LINE_HEIGHT,
     marginRight: Spacing.two,
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 4,
   },
   title: {
     color: "#FFFFFF",
     fontFamily: Fonts.serif,
     fontSize: 28,
-    lineHeight: 34,
+    lineHeight: TITLE_LINE_HEIGHT,
     fontWeight: "700",
     letterSpacing: -0.3,
   },

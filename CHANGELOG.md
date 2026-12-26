@@ -5,6 +5,32 @@ All notable changes to the Knightly application will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to semantic application versioning defined in `AGENTS.md`.
 
+## [0.13.0] - Unreleased
+
+### Added
+
+- Tap any post card in the feed, a club page or Saved to open a new Extended Post page (`/posts/[id]`). It shows the full banner, headline, When/Where, the complete description (selectable), and a details list: posting organization (tap to open the club), category, posted date (relative and calendar), and audience. It also has Save / View club actions and, for leaders, the Manage pill. The page reads the live post from the feed, so edits, cancellations and restores show immediately. Stale or deleted posts show a "Post not found" card with a way back to the feed.
+- On iOS and Android, the Extended Post page opens as a phantom page inside the swipe pager, like Campus Map and Club Detail. It keeps the starfield moving continuously instead of pushing a stack screen. From the feed it slides into slot 1. From a club's page it slides into slot 3, and returning lands back on that club. Swipe right anywhere on the post, tap the floating back button, or press Android Back to return. The bottom bar hides while a post is open. Web, the Clubs directory and standalone screens keep using the `/posts/[id]` route.
+- Feed cards now show a short description preview capped at 20 words (`POST_PREVIEW_WORD_LIMIT` in `client/src/utils/text-preview.ts`). Cut previews end in "…" followed by a **Read more** cue. This replaces the grid layout's 4-line clamp, so every layout previews the same amount of text.
+
+- The Claim your club Quick Fill buttons now type the demo code one character at a time, with a random 0.3–0.6 s pause between characters, instead of filling it instantly. Typing by hand, tapping another Quick Fill, closing or reopening the dialog stops the current run. Verify Code unlocks once the last character appears. The new reusable `useTypewriter` hook (`client/src/hooks/use-typewriter.ts`) drives this.
+
+- Share posts from the feed (a share icon beside the save star on every card) and from the Extended Post page (a **Share** button next to Save). This opens the iOS/Android share sheet with the headline, the club · when · where line, and a link that opens the post (`knightly://posts/<id>` in builds, the site URL on web). Canceled posts are shared as "[Canceled] …". On web browsers without a share sheet, the text is copied to the clipboard and the button briefly confirms "Copied". The logic lives in `client/src/utils/share-post.ts` and the `useSharePost` hook. No new dependencies.
+
+### Changed
+
+- The Extended Post page uses a social post layout instead of cards, and drops the banner image (the feed card already shows it). An author row comes first: club monogram, name (gold seal when followed), live "posted" time and audience, and a Follow button. Then the headline, the full description, and When/Where/category pills, followed by Save / View club / Manage and the posted date. The separate Details list is removed, since every fact now appears inline. The "Post not found" state is no longer a card.
+- The Extended Post page has no maroon header. Only a round floating back button sits top-left, and it stays visible while scrolling. Content starts just below it. This new `FloatingBackHeader` template keeps the standard header's height (transparent and touch-through), so pages sliding underneath in the native pager never jump. `Screen` gains an optional `topInset` override for pages that use it. While a post slides closed, the parent's normal header returns.
+- `usePhantomPage` accepts an owning `tabIndex` for phantom pages opened from another phantom page, plus a `parentBottomBarOffset` for parents that keep the bottom bar hidden. It now also returns a `contentGesture` for page bodies without horizontal content. Campus Map behaves the same as before.
+- The bottom nav bar shows the selected page's title again, in the accent color under its icon. The selected icon lifts and shrinks slightly to make room, and the title fades in on the same spring. The other tabs stay icon-only. The title is hidden from screen readers because the tab button already announces its name. Sizing tokens are in `BottomTabBarSizing` (`client/src/constants/theme.ts`).
+- The bottom nav bar is now the same Calvin maroon as the header bar, in both light and dark mode, at 60% opacity over a deep, dark frosted blur of the page content (`NavigationBarBlur`: intensity 80, thick dark material) (the same blur the glass material used, via the new `useNavigationBlurTarget` hook in `navigation-glass.tsx`). With iOS Reduce Transparency on, the bar is solid header maroon instead; the glass backdrop's existing check moved into a shared `useReduceTransparency` hook. Unselected icons are muted white, and the selected icon and title are gold, matching the header's white-and-gold contrast. The new `NavigationSolidBackdrop` (`client/src/components/ui/navigation-solid-backdrop.tsx`) and the `NavigationBarColors` tokens provide this. The light/dark glass material (`NavigationGlassBackdrop`, `NavigationGlass` and the blur provider/target in `app-tabs.tsx`) is unchanged and still wired up, so the bar can switch back with one line in `bottom-tab-bar.tsx`.
+- The FERPA directory privacy dialog is shorter and cleaner. The description now reads "Calvin respects student privacy under FERPA. Choose how you would like to appear in the campus directory." The subtitles under Keep Unlisted and List in Campus Directory are gone. All body text shares one left edge, aligned with the header's shield icon, and the footer note is no longer centered. The two options are borderless filled rows (soft gold when selected) with a radio on the right that fills in instead of showing a checkmark. The Visible Directory Fields box uses the same filled style, with rounded gold checkboxes. The new reusable `RadioDot` and `Checkbox` templates are in `client/src/components/ui/selection-controls.tsx`.
+- Move the post banner, organization badge, category tone, logistics row, timestamp and save star into `client/src/components/post-card-parts.tsx`, shared by `PostCard` and the new `PostDetailView`.
+
+### Fixed
+
+- Headers with a back arrow (Campus Clubs, View Club, Activity, Campus map and others) are no longer 2px taller than the tab headers. The back button's 4px bottom margin pushed the title row from 34px to 36px. `AppHeader` now pins its left slot to the title's 34px line height, so back-arrow headers match the tab headers.
+
 ## [0.12.0] - Unreleased
 
 ### Added
@@ -29,6 +55,7 @@ and this project adheres to semantic application versioning defined in `AGENTS.m
 
 ### Changed
 
+- Link Knightly to the new Expo project `@edidiife/knightly` (ID: `44b57eae-8ccd-4658-8695-4aca1d74fe78`) with `edidiife` as the explicit owner, replacing the inaccessible project association.
 - Make Knightly's floating bottom tabs a compact 56px icon-only dock inspired by Instagram, with larger 30px icons, 24px side insets, muted inactive icons, and heavier selected icons in the theme accent color. Light mode uses a fully opaque white surface; dark mode retains the borderless glass background. Native and mobile web share the bar, accessible tab names, navigation handling, and safe-area docking.
 
 ### Fixed

@@ -91,8 +91,8 @@ describe('Modal Dialogs & UI Templates Domain', () => {
         'FERPA invariant: default opt-in must be false (private)'
       );
       assert.ok(
-        code.includes('Brand.gold') && code.includes('Brand.maroon'),
-        'Must use centralized Brand palette tokens'
+        code.includes('Brand.gold') && !/#[0-9A-Fa-f]{6}/.test(code),
+        'Must use centralized Brand palette tokens, never raw hex values'
       );
     });
 
